@@ -188,7 +188,7 @@ Skills live in `claude-plugin/skills/<skill-name>/SKILL.md`. Skill folder names 
 
 ## Testing
 
-Scripts under `claude-plugin/skills/*/scripts/` and `set-up.sh` (in `test/set_up.sh`) are tested with [bats-core](https://github.com/bats-core/bats-core),
+The repo's shell code is tested with [bats-core](https://github.com/bats-core/bats-core),
 vendored as git submodules under `test/`. Initialize them once per clone:
 
 ```bash
@@ -203,34 +203,34 @@ BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/
 
 Conventions:
 
-- Test files live flat in `test/*.sh`, named `<skill-prefix>_<script>.sh` (e.g. `pr_review_verify_sha.sh`). Never run
-  bats with `-r`: with `BATS_FILE_EXTENSION=sh` it would pick up `*.sh` files inside the bats submodule. Helper files
-  use the `.bash` extension so they are never collected as tests.
+- Test files live flat in `test/*.sh`. Never run bats with `-r`: with `BATS_FILE_EXTENSION=sh` it would pick up `*.sh`
+  files inside the bats submodule. Helper files use the `.bash` extension so they are never collected as tests.
+- A skill script's tests go in `<skill-prefix>_<script>.sh` (e.g. `pr_review_verify_sha.sh`) and build script paths from
+  `$SKILLS_DIR` (set by `test/setup_suite.bash`), e.g. `"$SKILLS_DIR/pr-review/scripts/verify-sha"`.
+- Every other test file is named after what it tests and builds any repo paths from `$SUBSTANCE_DIR`:
+  - `set_up.sh`: `set-up.sh`. It pins the prefix with `SEI_WORK_MODE` and must keep `pre-commit` off `PATH` via
+    `use_path_without_gh`, so it never touches `.git/hooks`.
+  - `plugin_manifest.sh`: the marketplace and plugin manifests (with `jq`), and that each skill's frontmatter `name`
+    matches its folder.
+  - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
+  - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
 - Mark each test with the inline marker: `name() { #@test`.
 - Every test file runs `load "test_helper/common"`, and its `setup()` calls `common_setup` first (points `TMPDIR` at the
   per-test temp dir).
-- Build script paths from `$SKILLS_DIR` (set by `test/setup_suite.bash`), e.g. `"$SKILLS_DIR/pr-review/scripts/verify-sha"`.
 - Stub `gh` with `use_fake_gh` and `fake_gh_respond KEY STDOUT [EXIT [STDERR]]`; use `use_path_without_gh [TOOL...]` to
   simulate `gh` not being installed. It leaves only the tools in `NO_GH_TOOLS` (in `test/test_helper/common.bash`) plus
   any `TOOL`s on `PATH`. When a skill script starts using a new external command, add it to `NO_GH_TOOLS`. Tests must
   never invoke the real `gh` or touch the network.
 - Set `SEI_TEST_SCRIPT_BASH` to a bash binary (e.g. `/bin/bash`) to run the scripts under test on it; `common_setup`
-  puts a `bash` symlink to it first on `PATH`, while bats and the helpers stay on the suite's Bash. `test/set_up.sh`
-  unsets it, since `set-up.sh` targets Bash 5.1. The `bats-test-bash32` CI job runs the suite this way on macOS.
-- `set-up.sh` is tested in `test/set_up.sh`, an exception to the `<skill-prefix>_<script>.sh` naming and the
-  `$SKILLS_DIR` rule; it builds paths from `$SUBSTANCE_DIR` instead. Its tests point `HOME` at the per-test dir, pin
-  the prefix with `SEI_WORK_MODE`, and must keep `pre-commit` off `PATH` via `use_path_without_gh`, so they never touch
-  the real `$HOME` or `.git/hooks`.
-- `test/plugin_manifest.sh` follows the same exception: it builds paths from `$SUBSTANCE_DIR` and checks the
-  marketplace and plugin manifests with `jq` and that each skill's frontmatter `name` matches its folder.
-- `test/harness.sh` is another naming exception: it tests the test helpers themselves (e.g. the fake `gh`).
-- `test/it_shell_fnm.sh` is another exception: it tests the fnm symlink cleanup in `lib/it-shell.sh` with a fake `fnm`.
-  Like `test/set_up.sh`, it unsets `SEI_TEST_SCRIPT_BASH` and points `HOME` at the per-test dir. Change the fnm functions
-  there together with these tests.
+  puts a `bash` symlink to it first on `PATH`, while bats and the helpers stay on the suite's Bash. The
+  `bats-test-bash32` CI job runs the suite this way on macOS.
+- Tests of code that targets Bash 5.1 (`set-up.sh`, `lib/`) unset `SEI_TEST_SCRIPT_BASH`. Tests of code that writes
+  under `$HOME` point `HOME` at the per-test dir, so they never touch the real one.
 
-New or changed skill scripts, and changes to `set-up.sh`, must come with tests in `test/`.
+New or changed skill scripts, and changes to `set-up.sh` or to any other code that already has tests in `test/`, must
+come with tests in `test/`.
 
 Agents may run the suite without asking — it is local-only (`gh` is stubbed, no network) — and should do so after
-changing any skill script, `set-up.sh`, or test, reporting failures verbatim. To iterate on one file, pass it directly:
+changing any code that has tests, or a test, reporting failures verbatim. To iterate on one file, pass it directly:
 `BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/<file>.sh`. If `test/bats/` is empty, run
 `git submodule update --init --recursive` first.
