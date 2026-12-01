@@ -170,14 +170,46 @@ _sei_it_shell::fnm_env() {
   fi
 }
 
+# The interactive shell's only EXIT trap. Add each exit-time step here; it also runs when the shell exits on
+# SIGHUP (closing a terminal tab or NeoVim terminal buffer), but not on SIGKILL or exec.
+_sei_it_shell::on_exit() {
+  _sei_it_shell::remove_fnm_link
+}
+
+_sei_it_shell::set_exit_trap() {
+  trap _sei_it_shell::on_exit EXIT
+}
+
+# Remove the fnm multishell symlink that this shell created, if any. A no-op when there is none.
+_sei_it_shell::remove_fnm_link() {
+  if [[ "${_sei_it_shell_fnm_link:-}" == */fnm_multishells/*_* && -L "$_sei_it_shell_fnm_link" ]]; then
+    rm -f -- "$_sei_it_shell_fnm_link"
+  fi
+}
+
 _sei_it_shell::activate_fnm() {
   if [[ -n "${SEI_SHELL_INIT+x}" ]]; then
     # Trim the duplicate fnm item in the middle of PATH if exists.
     PATH=$(sed -E -e 's/:[^:]+fnm_multishells[^:]+//' -e 's/[^:]+fnm_multishells[^:]+://' <<<"$PATH")
   fi
 
+  # FNM_MULTISHELL_PATH is exported, so a child shell starts with its parent's link here.
+  local inherited_link="${FNM_MULTISHELL_PATH:-}"
+
   # (Re-)activate fnm; on re-init this restores the use-on-cd effect.
   eval "$(_sei_it_shell::fnm_env)"
+
+  # Only a link that fnm just created belongs to this shell. If fnm failed, leave the link alone.
+  if [[ -z "${FNM_MULTISHELL_PATH:-}" || "$FNM_MULTISHELL_PATH" == "$inherited_link" ]]; then
+    return
+  fi
+
+  # On re-init in the same shell (e.g. re-sourcing .bashrc), the previous link has left PATH.
+  _sei_it_shell::remove_fnm_link
+
+  # Not exported, so child processes never remove this shell's link. _sei_it_shell::on_exit removes it;
+  # dotfiles/.bash_logout sweeps up the links of shells that exited without running it.
+  _sei_it_shell_fnm_link="$FNM_MULTISHELL_PATH"
 }
 
 _sei_it_shell::set_man_pager() {
@@ -197,6 +229,8 @@ sei::bash_init() {
   fi
 
   # Perform initialization.
+  _sei_it_shell::set_exit_trap
+
   _sei_it_shell::set_path
 
   _sei_it_shell::activate_fnm
