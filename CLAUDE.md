@@ -224,6 +224,9 @@ Conventions:
 - `test/plugin_manifest.sh` follows the same exception: it builds paths from `$SUBSTANCE_DIR` and checks the
   marketplace and plugin manifests with `jq` and that each skill's frontmatter `name` matches its folder.
 - `test/harness.sh` is another naming exception: it tests the test helpers themselves (e.g. the fake `gh`).
+- `test/it_shell_fnm.sh` is another exception: it tests the fnm symlink cleanup in `lib/it-shell.sh` with a fake `fnm`.
+  Like `test/set_up.sh`, it unsets `SEI_TEST_SCRIPT_BASH` and points `HOME` at the per-test dir. Change the fnm functions
+  there together with these tests.
 
 New or changed skill scripts, and changes to `set-up.sh`, must come with tests in `test/`.
 
