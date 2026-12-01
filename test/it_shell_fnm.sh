@@ -45,9 +45,10 @@ EOF
   export PATH="$bin:$PATH"
 }
 
-# run_shell SCRIPT: run SCRIPT in a new bash that has sourced lib/it-shell.sh.
+# run_shell SCRIPT: run SCRIPT in a new bash that has sourced lib/it-shell.sh
+# and registered its EXIT trap, as sei::bash_init does.
 run_shell() {
-  run bash -c "SEI_SUBSTANCE_DIR='$SUBSTANCE_DIR'; source \"\$SEI_SUBSTANCE_DIR/lib/it-shell.sh\"; $1"
+  run bash -c "SEI_SUBSTANCE_DIR='$SUBSTANCE_DIR'; source \"\$SEI_SUBSTANCE_DIR/lib/it-shell.sh\"; _sei_it_shell::set_exit_trap; $1"
 }
 
 # assert_link_state LINK y|n
@@ -91,11 +92,20 @@ register_exit_trap() { #@test
   run_shell "_sei_it_shell::activate_fnm; trap -p EXIT"
 
   assert_success
-  assert_output "trap -- '_sei_it_shell::remove_fnm_link' EXIT"
+  assert_output "trap -- '_sei_it_shell::on_exit' EXIT"
+}
+
+bash_init_registers_exit_trap_before_fnm() { #@test
+  # Registering the trap must not depend on fnm succeeding, so sei::bash_init
+  # does it before _sei_it_shell::activate_fnm.
+  run bash -c "source '$SUBSTANCE_DIR/lib/it-shell.sh'; declare -f sei::bash_init"
+
+  assert_success
+  assert_output --regexp "_sei_it_shell::set_exit_trap;.*_sei_it_shell::activate_fnm;"
 }
 
 child_shell_removes_only_its_own_link() { #@test
-  local child="bash -c 'source \"\$SEI_SUBSTANCE_DIR/lib/it-shell.sh\"; _sei_it_shell::activate_fnm; $LINK_STATE'"
+  local child="bash -c 'source \"\$SEI_SUBSTANCE_DIR/lib/it-shell.sh\"; _sei_it_shell::set_exit_trap; _sei_it_shell::activate_fnm; $LINK_STATE'"
 
   # SEI_SUBSTANCE_DIR is exported for the child, as dotfiles/.bashrc does.
   run_shell "export SEI_SUBSTANCE_DIR; _sei_it_shell::activate_fnm; $LINK_STATE; $child; $LINK_STATE"
@@ -110,7 +120,7 @@ child_shell_removes_only_its_own_link() { #@test
 }
 
 child_shell_keeps_inherited_link_when_fnm_fails() { #@test
-  local child="FAKE_FNM_FAIL=1 bash -c 'source \"\$SEI_SUBSTANCE_DIR/lib/it-shell.sh\"; _sei_it_shell::activate_fnm; $LINK_STATE'"
+  local child="FAKE_FNM_FAIL=1 bash -c 'source \"\$SEI_SUBSTANCE_DIR/lib/it-shell.sh\"; _sei_it_shell::set_exit_trap; _sei_it_shell::activate_fnm; $LINK_STATE'"
 
   run_shell "export SEI_SUBSTANCE_DIR; _sei_it_shell::activate_fnm; $LINK_STATE; $child; $LINK_STATE"
 
@@ -121,11 +131,12 @@ child_shell_keeps_inherited_link_when_fnm_fails() { #@test
   assert_line --index 2 "${lines[0]}"
 }
 
-no_trap_when_fnm_fails() { #@test
+no_link_recorded_when_fnm_fails() { #@test
   export FAKE_FNM_FAIL=1
 
-  run_shell "_sei_it_shell::activate_fnm; trap -p EXIT; echo \"link=\${_sei_it_shell_fnm_link-unset}\""
+  run_shell "_sei_it_shell::activate_fnm; echo \"link=\${_sei_it_shell_fnm_link-unset}\""
 
+  # The EXIT trap still runs, as a no-op.
   assert_success
   assert_output "link=unset"
 }

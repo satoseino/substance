@@ -106,10 +106,11 @@ All exported env vars use the `SEI_` prefix (e.g. `SEI_SUBSTANCE_DIR`, `SEI_SHEL
 - May not access env vars set by other lib functions _at source time_. `$SEI_SUBSTANCE_DIR` is the one exception — it is a bootstrap var set by `dotfiles/.bashrc` before any lib is sourced.
 - For platform, host, and user detection, call `$(uname -s)`, `$(hostname)`, `$(whoami)` inline. Do not introduce cached `SEI_*` vars for these. (`SEI_SHELL_INIT` is a session-state flag, not a cache — do not confuse the two.)
 - Non-`utils.sh` lib files are for interactive shell use only and may be sourced only by `dotfiles/.bashrc` or `profile/` files — never by scripts.
-- Bash keeps one `EXIT` trap per shell, and `_sei_it_shell::activate_fnm` owns it in the interactive shell to remove that
-  shell's fnm multishell symlink. Never set another `trap … EXIT` in code the interactive shell runs (`lib/`, `profile/`,
-  `dotfiles/`): it silently replaces that one. To add exit-time work, have the existing trap call one function that runs
-  every step. `bin/` scripts run in their own process and may set their own `EXIT` traps.
+- Bash keeps one `EXIT` trap per shell. In the interactive shell it is `_sei_it_shell::on_exit` (in `lib/it-shell.sh`),
+  which `sei::bash_init` registers and which removes that shell's fnm multishell symlink. Never set another
+  `trap … EXIT` in code the interactive shell runs (`lib/`, `profile/`, `dotfiles/`): it silently replaces that one. To
+  add exit-time work, call it from `_sei_it_shell::on_exit`. `bin/` scripts run in their own process and may set their
+  own `EXIT` traps.
 
 ### profile/ files
 

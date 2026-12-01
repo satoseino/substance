@@ -170,7 +170,17 @@ _sei_it_shell::fnm_env() {
   fi
 }
 
-# Remove the fnm multishell symlink that this shell created, if any. Runs as the EXIT trap.
+# The interactive shell's only EXIT trap. Add each exit-time step here; it also runs when the shell exits on
+# SIGHUP (closing a terminal tab or NeoVim terminal buffer), but not on SIGKILL or exec.
+_sei_it_shell::on_exit() {
+  _sei_it_shell::remove_fnm_link
+}
+
+_sei_it_shell::set_exit_trap() {
+  trap _sei_it_shell::on_exit EXIT
+}
+
+# Remove the fnm multishell symlink that this shell created, if any. A no-op when there is none.
 _sei_it_shell::remove_fnm_link() {
   if [[ "${_sei_it_shell_fnm_link:-}" == */fnm_multishells/*_* && -L "$_sei_it_shell_fnm_link" ]]; then
     rm -f -- "$_sei_it_shell_fnm_link"
@@ -197,11 +207,9 @@ _sei_it_shell::activate_fnm() {
   # On re-init in the same shell (e.g. re-sourcing .bashrc), the previous link has left PATH.
   _sei_it_shell::remove_fnm_link
 
-  # Not exported, so child processes never remove this shell's link. The EXIT trap also runs when the
-  # shell exits on SIGHUP (closing a terminal tab or NeoVim terminal buffer), but not on SIGKILL or exec;
-  # dotfiles/.bash_logout sweeps up the links left behind in those cases.
+  # Not exported, so child processes never remove this shell's link. _sei_it_shell::on_exit removes it;
+  # dotfiles/.bash_logout sweeps up the links of shells that exited without running it.
   _sei_it_shell_fnm_link="$FNM_MULTISHELL_PATH"
-  trap _sei_it_shell::remove_fnm_link EXIT
 }
 
 _sei_it_shell::set_man_pager() {
@@ -221,6 +229,8 @@ sei::bash_init() {
   fi
 
   # Perform initialization.
+  _sei_it_shell::set_exit_trap
+
   _sei_it_shell::set_path
 
   _sei_it_shell::activate_fnm
