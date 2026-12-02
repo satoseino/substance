@@ -31,7 +31,7 @@ repos:
         files: *shell_files
 
   - repo: https://github.com/satoseino/shell-cmd-on-change
-    rev: "2.1.0"
+    rev: "2.1.1"
     hooks:
       - id: shell-cmd-on-change
         name: set-up
