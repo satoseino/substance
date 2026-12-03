@@ -6,15 +6,16 @@ _sei_module_set_daily_update=1
 
 source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/utils.sh"
 
-# Fast-forward the substance repo's local main to origin/main, whatever branch is checked out.
-# `fetch origin main:main` refuses to update a checked-out branch, so pull when main is checked out.
-# Both refuse a non-fast-forward, so local commits on main are never overwritten.
+# Fast-forward the substance repo's local main to origin/main, only when main is checked out.
+# `--ff-only` refuses a non-fast-forward, so local commits on main are never overwritten.
+# On any other branch (or a detached HEAD) it logs an error and skips the update without failing.
 _sei_daily_update::update_substance_main() {
-  if [[ "$(git -C "$SEI_SUBSTANCE_DIR" symbolic-ref --short -q HEAD)" == main ]]; then
-    git -C "$SEI_SUBSTANCE_DIR" pull --ff-only origin main
-  else
-    git -C "$SEI_SUBSTANCE_DIR" fetch origin main:main
+  if [[ "$(git -C "$SEI_SUBSTANCE_DIR" symbolic-ref --short -q HEAD)" != main ]]; then
+    sei::log_error "Daily update: HEAD is not on main, so main was not fast-forwarded."
+    return 0
   fi
+
+  git -C "$SEI_SUBSTANCE_DIR" pull --ff-only origin main
 }
 
 # Run the morning update steps in Ghostty's quick terminal, at most once every 24 hours.
