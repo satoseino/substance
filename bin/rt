@@ -10,9 +10,9 @@ main() {
 Usage: rt [-h] SESSION_LABEL
 
 Rename the current Rex session (the one holding this shell's block). Works
-from inside a NeoVim terminal buffer too. Refuses to rename the quick
-terminal's `quick-terminal` session. To rename a tab, use the app's own
-"Rename Tab".
+from inside a NeoVim terminal buffer too. The `quick-terminal` label belongs
+to the quick terminal: rt refuses to rename that session, or to give the
+label to another one. To rename a tab, use the app's own "Rename Tab".
 
 ARGUMENTS:
     SESSION_LABEL   Label to set
@@ -36,7 +36,14 @@ EOF
     return 1
   fi
 
-  # The daily update detects the quick terminal by this label (lib/daily-update.sh).
+  # The daily update and cmd+1…9 (rex/init.lua) detect the quick terminal by its label
+  # (lib/daily-update.sh), so it must stay on that session and on no other.
+  if [[ "$1" == quick-terminal ]]; then
+    sei::log_error "rt: the label 'quick-terminal' is reserved for Rex's quick terminal"
+
+    return 1
+  fi
+
   if [[ "$(rex session inspect --json | jq -r '.label // empty')" == quick-terminal ]]; then
     sei::log_error "rt: refusing to rename the quick-terminal session"
 

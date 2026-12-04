@@ -22,6 +22,14 @@ _open_session() {
   # Unlabelled, Rex would pick a random name such as `dawn-steppe`.
   local label=${3:-$(basename "$target")}
 
+  # The quick terminal's session owns this label (lib/daily-update.sh, rex/init.lua);
+  # reusing or copying it would mix a worktree into the quick terminal.
+  if [[ "$label" == quick-terminal ]]; then
+    sei::log_error "rn: the label 'quick-terminal' is reserved for Rex's quick terminal. Pass another LABEL."
+
+    return 1
+  fi
+
   # One session per worktree: reuse a session that already has this label.
   local id
   id=$(_session_id_by_label "$label") || {
@@ -65,6 +73,7 @@ instead of creating a duplicate.
 ARGUMENTS:
     DIR_NAME    Directory to start the session's first tab in (required)
     LABEL       Session label (optional). Defaults to DIR_NAME's basename.
+                `quick-terminal` is reserved for Rex's quick terminal.
 
 OPTIONS:
     -n          Don't switch the Rex app to the session
