@@ -3,6 +3,12 @@
     "commit": "",
     "pr": ""
   },
+  "disableClaudeAiConnectors": true,
+  "deniedMcpServers": [
+    {
+      "serverName": "claude-artifacts"
+    }
+  ],
   "permissions": {
     "allow": [
       "mcp__plugin_jarvis-registry_jarvis-registry",
@@ -54,7 +60,8 @@
     ]
   },
   "enabledPlugins": {
-    "deploy-on-aws@agent-plugins-for-aws": true
+    "deploy-on-aws@agent-plugins-for-aws": true,
+    "cc-plugin-easel@builtin": false
   },
   "extraKnownMarketplaces": {
     "agent-plugins-for-aws": {
