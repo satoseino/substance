@@ -18,11 +18,21 @@ _sei_daily_update::update_substance_main() {
   git -C "$SEI_SUBSTANCE_DIR" pull --ff-only origin main
 }
 
-# Run the morning update steps in Ghostty's quick terminal, at most once every 24 hours.
+# Whether this shell runs in Ghostty's or Rex's quick terminal. Rex sets no marker there, but runs it in its own
+# session labelled `quick-terminal`, so this breaks if that session is renamed. The `rex` call costs about 25 ms.
+_sei_daily_update::in_quick_terminal() {
+  [[ -n "${GHOSTTY_QUICK_TERMINAL:+x}" ]] && return 0
+  [[ "${TERM_PROGRAM:-}" == rex && -n "${REX_BLOCK:-}" ]] || return 1
+  [[ "$(rex session inspect --json 2>/dev/null | jq -r '.label // empty' 2>/dev/null)" == quick-terminal ]]
+}
+
+# Run the morning update steps in Ghostty's or Rex's quick terminal, at most once every 24 hours.
+# Both share one stamp, so the 24-hour limit applies across them.
 # The stamp is touched only when every step succeeds, so a failure or Ctrl-C retries next time.
 _sei_daily_update::run() {
   # Child processes inherit GHOSTTY_QUICK_TERMINAL, so also require the top-level interactive shell.
-  if [[ $- != *i* ]] || ((SHLVL != 1)) || [[ -z "${GHOSTTY_QUICK_TERMINAL:+x}" ]]; then
+  # The cheap checks come first, so only top-level shells ever call `rex`.
+  if [[ $- != *i* ]] || ((SHLVL != 1)) || ! _sei_daily_update::in_quick_terminal; then
     return 0
   fi
 
