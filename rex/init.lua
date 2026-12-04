@@ -4,6 +4,10 @@
 rex.bind("cmd+pagedown", "client.tab.next")
 rex.bind("cmd+pageup", "client.tab.previous")
 
+-- Splits, as Ghostty's defaults: side by side (like Vim's :vsplit), and stacked.
+rex.bind("cmd+d", "pane.split.right")
+rex.bind("shift+cmd+d", "pane.split.down")
+
 -- Full screen, as in Ghostty. Overrides the app's default split on this key.
 rex.bind("cmd+enter", "client.window.fullscreen.toggle")
 
