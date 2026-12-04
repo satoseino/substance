@@ -44,6 +44,23 @@ gjrw() {
 
   printf '\033[H\033[2J'
 }
+
+# Rex counterpart of gjrw. Like gjrw, it repurposes the calling shell: its session becomes `k9s`, in ~/temp/dump.
+# The other two directories get a session each, reused if it exists. Only the last is switched to.
+rjrw() {
+  mkdir -p "$HOME/temp/dump"
+
+  # rt refuses outside Rex and in the quick terminal; leave this shell where it is then.
+  rt k9s || return 1
+
+  cd "$HOME/temp/dump" || return 1
+
+  rn -n "$HOME/projects/jarvis-registry-workspace/registry-working-docs/"
+
+  rn "$HOME/projects/jarvis-registry-workspace"
+
+  printf '\033[H\033[2J'
+}
 # ------------------------------------------------------------------------
 # Daily update.
 

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/../lib/utils.sh"
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: rt [-h] SESSION_LABEL
+
+Rename the current Rex session (the one holding this shell's block). Works
+from inside a NeoVim terminal buffer too. The `quick-terminal` label belongs
+to the quick terminal: rt refuses to rename that session, or to give the
+label to another one. To rename a tab, use the app's own "Rename Tab".
+
+ARGUMENTS:
+    SESSION_LABEL   Label to set
+
+OPTIONS:
+    -h              Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# != 1)); then
+    sei::log_error "rt expects exactly one argument"
+
+    return 1
+  fi
+
+  if [[ -z "${REX_BLOCK:-}" ]]; then
+    sei::log_error "rt: not running inside Rex (REX_BLOCK is empty)"
+
+    return 1
+  fi
+
+  # The daily update detects the quick terminal by its label (lib/daily-update.sh),
+  # so it must stay on that session and on no other.
+  if [[ "$1" == quick-terminal ]]; then
+    sei::log_error "rt: the label 'quick-terminal' is reserved for Rex's quick terminal"
+
+    return 1
+  fi
+
+  if [[ "$(rex session inspect --json | jq -r '.label // empty')" == quick-terminal ]]; then
+    sei::log_error "rt: refusing to rename the quick-terminal session"
+
+    return 1
+  fi
+
+  # With no SESSION argument, Rex renames the session holding REX_BLOCK.
+  rex session rename "$1"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

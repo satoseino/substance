@@ -1,0 +1,26 @@
+_sei_rn::complete() {
+  # A leading -n shifts DIR_NAME and LABEL one position to the right.
+  local offset=0
+  if ((COMP_CWORD > 1)) && [[ ${COMP_WORDS[1]} == "-n" ]]; then
+    offset=1
+  fi
+
+  if ((COMP_CWORD == 1)) && [[ $2 == -* ]]; then
+    compgen -V COMPREPLY -W "-n -h" -- "$2"
+
+    return 0
+  elif ((COMP_CWORD == 1 + offset)); then
+    compgen -V COMPREPLY -d -- "$2"
+
+    return 0
+  elif ((COMP_CWORD == 2 + offset)) && [[ -z $2 ]]; then
+    # Offer the directory's basename as the default session label.
+    COMPREPLY=("$(basename "${COMP_WORDS[1 + offset]}")")
+
+    return 0
+  fi
+
+  return 0
+} && complete -o bashdefault -F _sei_rn::complete rn
+
+# vim: set ft=bash :

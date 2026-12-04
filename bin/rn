@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/../lib/utils.sh"
+
+# Print the ID of the Rex session labelled $1, or nothing if there is none.
+_session_id_by_label() {
+  rex ls --json | jq -r --arg l "$1" '.sessions[] | select(.label == $l) | .session_id' | head -n 1
+}
+
+_open_session() {
+  local switch=$1 dir=$2
+
+  local target
+  target=$(cd "$dir" 2>/dev/null && pwd) || {
+    sei::log_error "rn: directory not found: $dir"
+
+    return 1
+  }
+
+  # Unlabelled, Rex would pick a random name such as `dawn-steppe`.
+  local label=${3:-$(basename "$target")}
+
+  # The quick terminal's session owns this label (lib/daily-update.sh);
+  # reusing or copying it would mix a worktree into the quick terminal.
+  if [[ "$label" == quick-terminal ]]; then
+    sei::log_error "rn: the label 'quick-terminal' is reserved for Rex's quick terminal. Pass another LABEL."
+
+    return 1
+  fi
+
+  # One session per worktree: reuse a session that already has this label.
+  local id
+  id=$(_session_id_by_label "$label") || {
+    sei::log_error "rn: could not list Rex sessions. Is the Rex server running?"
+
+    return 1
+  }
+
+  if [[ -z "$id" ]]; then
+    # The first window is a plain shell in the worktree; nothing is typed into it,
+    # so it starts on a clean prompt. A failure falls through to the check below.
+    id=$(rex new "$label" -c "$target" --window nvim --json | jq -r '.session_id') || id=""
+  fi
+
+  if [[ -z "$id" || "$id" == null ]]; then
+    sei::log_error "rn: could not create a Rex session for $target"
+
+    return 1
+  fi
+
+  if ((switch)); then
+    # `rex new` doesn't show the session in the app; ask the app to switch to it.
+    # This needs Remote Control on. The session exists either way, so don't fail.
+    if ! rex "do" session.select session_id="$id" >/dev/null; then
+      sei::log_error "rn: could not switch to session '$label'. Is Rex's Remote Control on (Settings > General > Client Info)?"
+    fi
+  fi
+
+  return 0
+}
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: rn [-h] [-n] DIR_NAME [LABEL]
+
+Open a Rex session for DIR_NAME (one session per worktree) and switch the
+Rex app to it. If a session labelled LABEL already exists, it is reused
+instead of creating a duplicate.
+
+ARGUMENTS:
+    DIR_NAME    Directory to start the session's first tab in (required)
+    LABEL       Session label (optional). Defaults to DIR_NAME's basename.
+                `quick-terminal` is reserved for Rex's quick terminal.
+
+OPTIONS:
+    -n          Don't switch the Rex app to the session
+    -h          Show this help message
+EOF
+
+    return 0
+  fi
+
+  local switch=1
+  if (($# > 0)) && [[ $1 == "-n" ]]; then
+    switch=0
+    shift
+  fi
+
+  if (($# < 1)); then
+    sei::log_error "rn requires a DIR_NAME argument."
+
+    return 1
+  fi
+
+  if (($# > 2)); then
+    sei::log_error "rn accepts at most two arguments: DIR_NAME [LABEL]."
+
+    return 1
+  fi
+
+  _open_session "$switch" "$@"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
