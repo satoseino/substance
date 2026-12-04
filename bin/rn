@@ -24,12 +24,16 @@ _open_session() {
 
   # One session per worktree: reuse a session that already has this label.
   local id
-  id=$(_session_id_by_label "$label")
+  id=$(_session_id_by_label "$label") || {
+    sei::log_error "rn: could not list Rex sessions. Is the Rex server running?"
+
+    return 1
+  }
 
   if [[ -z "$id" ]]; then
     # The first window is a plain shell in the worktree; nothing is typed into it,
-    # so it starts on a clean prompt.
-    id=$(rex new "$label" -c "$target" --window nvim --json | jq -r '.session_id')
+    # so it starts on a clean prompt. A failure falls through to the check below.
+    id=$(rex new "$label" -c "$target" --window nvim --json | jq -r '.session_id') || id=""
   fi
 
   if [[ -z "$id" || "$id" == null ]]; then
