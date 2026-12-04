@@ -17,12 +17,21 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
 
 -- In Rex, forward Claude Code's OSC 7501 status reports (and OSC 777 notifications) from terminal buffers,
 -- e.g. claudecode.nvim's, to the host terminal; nvim's terminal emulator would otherwise swallow them.
--- The `7501;?` query is not forwarded: Rex's reply would reach nvim, not the program that asked.
+-- The `7501;?` support query is answered here instead of forwarded: Rex's reply would reach nvim, not the program that
+-- asked, and Claude Code sends no status reports unless the query is answered.
 if vim.env.TERM_PROGRAM == "rex" then
+  -- Rex's own reply to `OSC 7501;?`, captured from a Rex pane (2026-12-04); sent with the query's terminator.
+  local rex_7501_reply = "\27]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth"
+
   vim.api.nvim_create_autocmd("TermRequest", {
     callback = function(ev)
       local seq = ev.data.sequence
-      if (seq:match "^\27%]7501;" and not seq:match "^\27%]7501;%?") or seq:match "^\27%]777;notify;" then
+      if seq:match "^\27%]7501;%?" then
+        local channel = vim.bo[ev.buf].channel
+        if channel and channel > 0 then
+          vim.api.nvim_chan_send(channel, rex_7501_reply .. ev.data.terminator)
+        end
+      elseif seq:match "^\27%]7501;" or seq:match "^\27%]777;notify;" then
         vim.api.nvim_ui_send(seq .. ev.data.terminator)
       end
     end,
