@@ -36,8 +36,8 @@ EOF
     return 1
   fi
 
-  # The daily update and cmd+1…9 (rex/init.lua) detect the quick terminal by its label
-  # (lib/daily-update.sh), so it must stay on that session and on no other.
+  # The daily update detects the quick terminal by its label (lib/daily-update.sh),
+  # so it must stay on that session and on no other.
   if [[ "$1" == quick-terminal ]]; then
     sei::log_error "rt: the label 'quick-terminal' is reserved for Rex's quick terminal"
 

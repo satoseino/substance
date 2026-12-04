@@ -22,7 +22,7 @@ _open_session() {
   # Unlabelled, Rex would pick a random name such as `dawn-steppe`.
   local label=${3:-$(basename "$target")}
 
-  # The quick terminal's session owns this label (lib/daily-update.sh, rex/init.lua);
+  # The quick terminal's session owns this label (lib/daily-update.sh);
   # reusing or copying it would mix a worktree into the quick terminal.
   if [[ "$label" == quick-terminal ]]; then
     sei::log_error "rn: the label 'quick-terminal' is reserved for Rex's quick terminal. Pass another LABEL."
