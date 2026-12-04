@@ -82,6 +82,9 @@ in the repo:
 - Notifications > Program Activity: turn on "Show activity in tabs" and "Show system notifications". Claude Code reports
   its own status to Rex (OSC 7501); NeoVim forwards it from `claudecode.nvim` terminals. From the CLI:
   `rex -C <client> do client.setting.notifications.activity.system_notifications value=true`.
+  Each status also has its own switches. Turn on system notifications for **Done** and **Blocked**: without them Rex
+  only plays a sound, and no banner appears. Leave Working off. Allow Rex in System Settings > Notifications when
+  macOS asks.
 - If a shortcut for cmd+Enter is recorded in the app's settings, clear it: it outranks `init.lua`'s full-screen binding.
 
 After editing `rex/init.lua`, run `rex config reload`, then check the result with `rex -C <client> keymap`.
