@@ -139,6 +139,9 @@ main() {
   linked=(.config/ghostty/config .config/bat/config)
   _link_files "$HOME" "$substance_dir" "linked"
 
+  # Symlinking rex folder
+  _ensure_symlink "$HOME/.config/rex" "$substance_dir/rex/"
+
   # Symlinking nvim folder
   _ensure_symlink "$HOME/.config/nvim" "$substance_dir/nvim/"
 
