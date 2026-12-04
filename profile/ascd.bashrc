@@ -44,6 +44,15 @@ gjrw() {
 
   printf '\033[H\033[2J'
 }
+
+# Rex counterpart of gjrw: one session per directory, reused if it exists. Only the last is switched to.
+rjrw() {
+  mkdir -p "$HOME/temp/dump"
+
+  rn -n "$HOME/temp/dump" k9s
+  rn -n "$HOME/projects/jarvis-registry-workspace/registry-working-docs/"
+  rn "$HOME/projects/jarvis-registry-workspace"
+}
 # ------------------------------------------------------------------------
 # Daily update.
 
