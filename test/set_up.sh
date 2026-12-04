@@ -57,6 +57,7 @@ fresh_install() { #@test
   assert_links_to "$HOME/.config/ghostty/config" "$SUBSTANCE_DIR/.config/ghostty/config"
   assert_links_to "$HOME/.config/bat/config" "$SUBSTANCE_DIR/.config/bat/config"
   assert_links_to "$HOME/.config/nvim" "$SUBSTANCE_DIR/nvim"
+  assert_links_to "$HOME/.config/rex" "$SUBSTANCE_DIR/rex"
   assert_links_to "$HOME/.vim/plugin" "$SUBSTANCE_DIR/.vim/plugin"
   assert_links_to "$HOME/.claude/CLAUDE.md" "$SUBSTANCE_DIR/claude-user/CLAUDE-USER.md"
   assert_links_to "$HOME/.claude/settings.json" "$SUBSTANCE_DIR/claude-user/settings.json"
