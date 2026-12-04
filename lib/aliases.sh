@@ -30,6 +30,8 @@ alias gci='aws sts get-caller-identity'
 
 alias ls-path='printenv PATH | tr ":" "\n"'
 
+alias rcr='rex config reload'
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   alias mvim='open -a MacVim'
 
