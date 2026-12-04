@@ -12,7 +12,8 @@ Usage: claude-notify [-h]
 Send a macOS notification for a Claude Code hook event, with the
 worktree directory name and current git branch folded into the message.
 Reads Claude Code's hook JSON payload from stdin. No-op on non-macOS
-platforms.
+platforms and outside Ghostty (Rex shows Claude Code's own status reports
+instead).
 
 OPTIONS:
     -h    Show this help message
@@ -25,6 +26,9 @@ EOF
   if [[ "$(uname -s)" != "Darwin" ]]; then
     return 0
   fi
+
+  # Only Ghostty: Rex turns Claude Code's own OSC 7501 status reports into notifications.
+  [[ "${TERM_PROGRAM:-}" == "ghostty" ]] || return 0
 
   local stdin_json
   stdin_json="$(cat)"

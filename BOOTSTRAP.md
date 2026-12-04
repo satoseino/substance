@@ -115,11 +115,13 @@ brew install ascending-llc/jarvis/jarvis-registry
 
 Then follow the steps listed in the Homebrew formulae caveats.
 
-## Set Up `terminal-notifier` for Claude Code Notifications
+## Set Up `terminal-notifier` for Claude Code Notifications (Ghostty only)
 
 This repo wires `bin/claude-notify` into Claude Code's global `Notification` hook (via the symlinked
-`~/.claude/settings.json`) to send sticky macOS notifications when a session needs input. That script
-shells out to `terminal-notifier`, which needs one-time setup.
+`~/.claude/settings.json`) to send sticky macOS notifications when a session needs input. It only acts when
+`TERM_PROGRAM` is `ghostty`. In Rex, VS Code, Terminal.app and elsewhere it does nothing; Rex shows Claude Code's
+own status reports instead (see "Install Rex"). That script shells out to `terminal-notifier`, which needs one-time
+setup.
 
 ```bash
 brew install terminal-notifier
