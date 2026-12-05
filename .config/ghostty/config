@@ -17,7 +17,7 @@ window-save-state = never
 
 macos-option-as-alt = left
 
-keybind = global:alt+f9=toggle_quick_terminal
+keybind = global:alt+f8=toggle_quick_terminal
 quick-terminal-position = top
 quick-terminal-size = 70%
 
