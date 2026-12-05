@@ -152,10 +152,6 @@ _sei_it_shell::shell_integration() {
   --bind 'ctrl-/:change-preview-window(down|hidden|)'"
 
   eval "$(fzf --bash)"
-
-  if [[ "${TERM_PROGRAM:-}" == "ghostty" ]]; then
-    printf '\033]0;%s\007' "$(basename "$PWD")"
-  fi
 }
 
 _sei_it_shell::fnm_env() {
