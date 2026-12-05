@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/../lib/utils.sh"
+
+# Commands of SessionStart hooks that invoke `rex`, by bare name or by path. The boundaries keep
+# names like `rexify` or `.rex` from matching.
+_rex_session_start_commands() {
+  jq -r '
+    .hooks.SessionStart[]?.hooks[]?
+    | .command? | strings
+    | select(test("(^|[^[:alnum:]_.-])rex($|[^[:alnum:]_.-])"))
+  ' "$1"
+}
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: check-no-rex-hook [-h] [SETTINGS_FILE...]
+
+Fail if any Claude Code settings file has a SessionStart hook whose command invokes rex.
+
+Rex re-adds its SessionStart hook to ~/.claude/settings.json after updates. The pre-commit hook
+of the same name runs this script so that hook is never committed to claude-user/settings.json.
+
+ARGUMENTS:
+    SETTINGS_FILE   Path to a settings.json file (default: this repo's claude-user/settings.json)
+
+OPTIONS:
+    -h              Show this help message
+EOF
+
+    return 0
+  fi
+
+  local files=("$@")
+  if ((${#files[@]} == 0)); then
+    files=("$(readlink -f "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../claude-user/settings.json")")
+  fi
+
+  local file commands status=0
+  for file in "${files[@]}"; do
+    if ! commands="$(_rex_session_start_commands "$file")"; then
+      sei::log_error "Failed to read $file as JSON."
+      status=1
+
+      continue
+    fi
+
+    if [[ -n "$commands" ]]; then
+      sei::log_error "$file has a SessionStart hook that invokes rex. Remove it:"
+      sei::log_error "$commands"
+      status=1
+    fi
+  done
+
+  return "$status"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
