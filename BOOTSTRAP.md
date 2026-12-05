@@ -62,7 +62,7 @@ Restart computer for the default shell change to take effect.
 
 ## Install Rex
 
-Go to the [download page](https://www.superlogical.com/rex/docs/installation). Download the package installer and use it.
+Go to the [download page](https://www.superlogical.com/rex/docs/installation). Download the package installer and install.
 
 `set-up.sh` links `~/.config/rex` to this repo's `rex/`, which holds only `init.lua`'s key bindings.
 Set the following in Rex for Mac's settings, since they don't live in the repo:
@@ -80,11 +80,6 @@ Set the following in Rex for Mac's settings, since they don't live in the repo:
 - Notifications > Program Activity: turn on "Show activity in tabs", "Show system notifications", "Badge Dock icon",
   and "Play sounds". Claude Code reports its own status to Rex (OSC 7501); NeoVim forwards it from `claudecode.nvim` buffer terminals.
 - If a shortcut for `cmd+Enter` is recorded in the app's settings, clear it: it outranks `init.lua`'s full-screen binding.
-
-After editing `rex/init.lua`, run `rex config reload`, then check the result with `rex -C <client> keymap`.
-
-After Rex updates, run `git diff claude-user/settings.json`: Rex may re-add its `SessionStart` hook to the symlinked
-`~/.claude/settings.json`.
 
 From now on perform all CLI operations in Rex.
 
@@ -136,4 +131,17 @@ brew install ascending-llc/jarvis/jarvis-registry
 ```
 
 Then follow the steps listed in the Homebrew formulae caveats.
+
+## Notes
+
+The following are not for first-time setup operations, but for future reference only.
+
+### Rex
+
+- After editing `rex/init.lua`, run `rex config reload`, then check the result with `rex keymap`.
+
+- After Rex updates, it may re-add its `SessionStart` hook to `claude-user/settings.json`.
+  Manually remove the hook every time it's re-added. We want to install the latest `rex` skill
+  but NOT install the hook. There is currently no Rex setting for this particular behavior,
+  so we use the `check-no-rex-hook` local pre-commit hook to prevent it.
 

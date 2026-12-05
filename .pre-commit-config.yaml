@@ -30,6 +30,12 @@ repos:
         language: system
         files: *shell_files
 
+      - id: check-no-rex-hook
+        name: check-no-rex-hook
+        entry: bin/check-no-rex-hook
+        language: system
+        files: ^claude-user/settings\.json$
+
   - repo: https://github.com/satoseino/shell-cmd-on-change
     rev: "2.1.1"
     hooks:
