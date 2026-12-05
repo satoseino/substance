@@ -38,6 +38,4 @@ exclude-signatures = [
     {signature = "976a10a11b2ab3d9c08bdb275f71589901f5328801ee88de1fcb3bbfc7806c5e", reason = "script path in verify-own-changes test is not credential"},
     {signature = "03b84f467c616770e5f126acb6d46757786e59707628cb1347414c8ba6fd4896", reason = "plugin link path in set-up.sh test is not credential"},
     {signature = "8c75a3629bb6aa7125ede39ac3fee533edeae992cbd5d33793dc31c5d5cef176", reason = "script path in remerge-auto test is not credential"},
-    {signature = "384e4ec5a8dcd0e47692cc37d45c92699b9b2f916085c24f78c678f17fac43b3", reason = "lib path in daily_update.sh test is not credential"},
-    {signature = "ce0529e76ec7bead90eb4b77331aceedb1b45b99d39416c3fff1c12fa819bcb7", reason = "stamp path in daily_update.sh test is not credential"},
 ]

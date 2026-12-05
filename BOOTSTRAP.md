@@ -75,7 +75,7 @@ Set the following in Rex for Mac's settings, since they don't live in the repo:
 - Terminal > Shell: leave the startup command empty; the login shell is already `/usr/local/bin/bash`.
 - Interface > Quick Terminal: shortcut `alt+f9`.
 - Interface > Quick Terminal > Customize Quick Terminal: pinned top, height 70%.
-  Don't rename its `quick-terminal` session—the daily update detects the quick terminal by that label.
+  Don't rename its `quick-terminal` session—`rt` and `rn` reserve that label for the quick terminal.
 - General > Client Info: turn on Remote Control, so `rn` can switch the app to a session.
 - Notifications > Program Activity: turn on "Show activity in tabs", "Show system notifications", "Badge Dock icon",
   and "Play sounds". Claude Code reports its own status to Rex (OSC 7501); NeoVim forwards it from `claudecode.nvim` buffer terminals.
