@@ -26,13 +26,13 @@ sei::get_env_prefix() {
   local -n __prefix_var="$1"
 
   case "$(hostname)" in
-  love66*)
+  personal)
     __prefix_var=sei
     ;;
   fedora)
     __prefix_var=fedora
     ;;
-  Kes-MacBook-Pro.*)
+  ascending)
     __prefix_var=ascd
     ;;
   *)

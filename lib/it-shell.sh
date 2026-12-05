@@ -142,7 +142,7 @@ _sei_it_shell::enable_completion() {
   # not from brew, port, or dnf, and so doesn't register a completion.
   complete -C aws_completer aws
 
-  PS1='\[\033[94m\]\u@\t: \[\033[96m\]\w\[\033[93m\]$(__git_ps1 " (%s)")\n$(if [ $? -eq 0 ]; then echo -e "\[\033[92m\]\U2714"; else echo -e "\[\033[91m\]\U2718"; fi)\[\033[0m\]\$ '
+  PS1='\[\033[94m\]\u@\h :\[\033[96m\]\w\[\033[93m\]$(__git_ps1 " (%s)")\n$(if [ $? -eq 0 ]; then echo -e "\[\033[92m\]\U2714"; else echo -e "\[\033[91m\]\U2718"; fi)\[\033[0m\]\$ '
 }
 
 _sei_it_shell::shell_integration() {
