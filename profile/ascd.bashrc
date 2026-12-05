@@ -30,33 +30,25 @@ kjd() {
   k9s -n jarvis-demo
 }
 
-gjrw() {
-  mkdir -p "$HOME/temp/dump"
-
-  cd "$HOME/temp/dump" || return 1
-
-  gt k9s
-
-  gn "$HOME/projects/jarvis-registry-workspace/registry-working-docs/"
-
-  gn "$HOME/projects/jarvis-registry-workspace"
-
-  printf '\033[H\033[2J'
-}
-
-# Rex counterpart of gjrw. Like gjrw, it repurposes the calling shell: its session becomes `k9s`, in ~/temp/dump.
-# The other two directories get a session each, reused if it exists. Only the last is switched to.
+# Repurposes the calling shell's Rex session as `jrw`, with three tabs: this one, renamed `k9s`, in ~/temp/dump,
+# and one each for registry-working-docs and jarvis-registry-workspace, labelled with their basenames.
+# New tabs run a plain shell, so they start on a clean prompt. The last one opened becomes active.
 rjrw() {
+  local ws="$HOME/projects/jarvis-registry-workspace"
+
   mkdir -p "$HOME/temp/dump"
 
   # rt refuses outside Rex and in the quick terminal; leave this shell where it is then.
-  rt k9s || return 1
+  rt jrw || return 1
+
+  rex window rename k9s >/dev/null || return 1
 
   cd "$HOME/temp/dump" || return 1
 
-  rn -n "$HOME/projects/jarvis-registry-workspace/registry-working-docs/"
-
-  rn "$HOME/projects/jarvis-registry-workspace"
+  local dir
+  for dir in "$ws/registry-working-docs" "$ws"; do
+    rex window new "$(basename "$dir")" -c "$dir" >/dev/null || return 1
+  done
 
   printf '\033[H\033[2J'
 }
