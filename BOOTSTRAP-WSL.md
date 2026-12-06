@@ -41,7 +41,7 @@ sudo dnf group install development-tools
 ## Install Development Tooling
 
 ```bash
-brew install fnm mongosh
+brew install fnm mongosh shfmt
 
 brew install satoseino/tap/cli-toolkit satoseino/tap/gelato
 
@@ -61,7 +61,6 @@ Then
 ## Install Go Executables
 
 ```bash
-go install mvdan.cc/sh/v3/cmd/shfmt@latest
 go install golang.org/x/tools/cmd/godoc@latest
 go install golang.org/x/pkgsite
 go install github.com/air-verse/air@latest

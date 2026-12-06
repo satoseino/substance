@@ -30,18 +30,30 @@ kjd() {
   k9s -n jarvis-demo
 }
 
-# Repurposes the calling shell's Rex session as `jrw`, with three tabs: this one, renamed `k9s`, in ~/temp/dump,
-# and one each for registry-working-docs and jarvis-registry-workspace, labelled with their basenames.
-# New tabs run a plain shell, so they start on a clean prompt. The last one opened becomes active.
+# If a Rex session labelled `jrw` exists, switches the app to it and does nothing else (its tabs aren't checked).
+# Otherwise repurposes the calling shell's Rex session as `jrw`, with three tabs: this one, renamed `k9s`, in
+# ~/temp/dump, and one each for registry-working-docs and jarvis-registry-workspace, labelled with their basenames.
+# The session's other tabs, if any, stay. New tabs run a plain shell, so they start on a clean prompt. The last one
+# opened becomes active.
 rjrw() {
   local ws="$HOME/projects/jarvis-registry-workspace"
 
   mkdir -p "$HOME/temp/dump"
 
+  local sessions
+  sessions=$(rex ls --json) || return 1
+
+  if jq -e '.sessions[] | select(.label == "jrw")' <<<"$sessions" >/dev/null; then
+    # rn reuses the session labelled `jrw` and switches every connected app to it.
+    rn "$HOME/temp/dump" jrw
+
+    return
+  fi
+
   # rt refuses outside Rex and in the quick terminal; leave this shell where it is then.
   rt jrw || return 1
 
-  rex window rename k9s >/dev/null || return 1
+  rt -t k9s || return 1
 
   cd "$HOME/temp/dump" || return 1
 
