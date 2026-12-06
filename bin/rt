@@ -9,31 +9,39 @@ main() {
     cat <<'EOF'
 Usage: rt [-h] SESSION_LABEL
        rt -t TAB_LABEL
+       rt -b LABEL
 
 Rename the current Rex session (the one holding this shell's block), or with
--t, the current tab. Works from inside a NeoVim terminal buffer too. The
-`quick-terminal` label belongs to the quick terminal: rt refuses to rename
-that session, or to give the label to another one.
+-t, the current tab, or with -b, both. Works from inside a NeoVim terminal
+buffer too. The `quick-terminal` label belongs to the quick terminal: rt
+refuses to rename that session, or to give the label to another one.
 
 ARGUMENTS:
     SESSION_LABEL   Session label to set
 
 OPTIONS:
     -t TAB_LABEL    Rename the current tab to TAB_LABEL instead
+    -b LABEL        Rename both the current session and the current tab to LABEL
     -h              Show this help message
 EOF
 
     return 0
   fi
 
-  local tab=0
+  local session=1 tab=0
   if (($# > 0)) && [[ $1 == "-t" ]]; then
+    session=0
+    tab=1
+    shift
+  elif (($# > 0)) && [[ $1 == "-b" ]]; then
     tab=1
     shift
   fi
 
   if (($# != 1)); then
-    if ((tab)); then
+    if ((session && tab)); then
+      sei::log_error "rt -b expects exactly one argument: LABEL"
+    elif ((tab)); then
       sei::log_error "rt -t expects exactly one argument: TAB_LABEL"
     else
       sei::log_error "rt expects exactly one argument"
@@ -48,13 +56,14 @@ EOF
     return 1
   fi
 
-  if ((tab)); then
+  if ((! session)); then
     # With no WINDOW argument, Rex renames the tab holding REX_BLOCK.
     rex window rename "$1"
 
     return
   fi
 
+  # Both checks run before any rename, so -b never renames the tab and then refuses the session.
   # The quick terminal is detected by its label, so it must stay on that session and on no other.
   if [[ "$1" == quick-terminal ]]; then
     sei::log_error "rt: the label 'quick-terminal' is reserved for Rex's quick terminal"
@@ -70,6 +79,10 @@ EOF
 
   # With no SESSION argument, Rex renames the session holding REX_BLOCK.
   rex session rename "$1"
+
+  if ((tab)); then
+    rex window rename "$1"
+  fi
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

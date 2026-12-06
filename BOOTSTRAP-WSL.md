@@ -21,7 +21,7 @@ Install essential utilities.
 ```bash
 cd
 sudo dnf update
-sudo dnf install vim hostname tree tmux wl-clipboard gawk \
+sudo dnf install vim hostname tree tmux wl-clipboard gawk make \
   fzf bat jq yq git neovim ripgrep luarocks \
   go uv gh shellcheck pre-commit parallel redis hugo
 
