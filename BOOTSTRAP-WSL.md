@@ -23,7 +23,10 @@ cd
 sudo dnf update
 sudo dnf install vim hostname tree tmux wl-clipboard gawk \
   fzf bat jq yq git neovim ripgrep luarocks \
-  go uv gh shellcheck pre-commit redis hugo
+  go uv gh shellcheck pre-commit parallel redis hugo
+
+# Acknowledge GNU parallel's citation notice once (type "will cite").
+parallel --citation
 ```
 
 Install Homebrew for Linux. Some of our CLI dependencies are later installed by Homebrew.
