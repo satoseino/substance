@@ -36,6 +36,19 @@ if vim.env.TERM_PROGRAM == "rex" then
       end
     end,
   })
+
+  -- Also copy yanks to the clipboard of the machine running the Rex app, via OSC 52. The `clipboard` provider still
+  -- writes this machine's clipboard; on a remote host that is the remote one, which the Rex app can't see.
+  vim.api.nvim_create_autocmd("TextYankPost", {
+    callback = function()
+      local ev = vim.v.event
+      if ev.operator ~= "y" or not (ev.regname == "" or ev.regname == "+" or ev.regname == "*") then
+        return
+      end
+      local text = table.concat(ev.regcontents, "\n") .. (ev.regtype == "V" and "\n" or "")
+      vim.api.nvim_ui_send("\27]52;c;" .. vim.base64.encode(text) .. "\7")
+    end,
+  })
 end
 
 -- All shell scripts are in Bash.
