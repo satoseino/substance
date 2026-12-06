@@ -39,9 +39,9 @@ _open_session() {
   }
 
   if [[ -z "$id" ]]; then
-    # The first window is a plain shell in the worktree; nothing is typed into it,
-    # so it starts on a clean prompt. A failure falls through to the check below.
-    id=$(rex new "$label" -c "$target" --window nvim --json | jq -r '.session_id') || id=""
+    # The first window is a plain shell in the worktree, with the same label as the session;
+    # nothing is typed into it, so it starts on a clean prompt. A failure falls through to the check below.
+    id=$(rex new "$label" -c "$target" --window "$label" --json | jq -r '.session_id') || id=""
   fi
 
   if [[ -z "$id" || "$id" == null ]]; then
@@ -53,12 +53,49 @@ _open_session() {
   if ((switch)); then
     # `rex new` doesn't show the session in the app; ask the app to switch to it.
     # This needs Remote Control on. The session exists either way, so don't fail.
-    if ! rex "do" session.select session_id="$id" >/dev/null; then
+    if ! _select_session "$id"; then
       sei::log_error "rn: could not switch to session '$label'. Is Rex's Remote Control on (Settings > General > Client Info)?"
     fi
   fi
 
   return 0
+}
+
+# Switch the Rex app to session $1. Succeed if at least one app switched.
+_select_session() {
+  local id=$1
+
+  # REX_CLIENT pins one app; rex reads it itself.
+  if [[ -n "${REX_CLIENT:-}" ]]; then
+    rex "do" session.select session_id="$id" >/dev/null
+
+    return
+  fi
+
+  # With several apps connected (e.g. this Mac's and another reaching it over ssh), a bare
+  # `rex do` refuses to pick one, and nothing tells which one is in use: switch them all.
+  local clients
+  clients=$(rex client ls --json |
+    jq -r '.clients[] | select(.info.kind == "app" and .connection_state == "connected") | .client_id') ||
+    return 1
+
+  # An app with no window open can't switch; report the apps' errors only if none switched.
+  local client err errors="" switched=0
+  while IFS= read -r client; do
+    [[ -n "$client" ]] || continue
+
+    if err=$(rex -C "$client" "do" session.select session_id="$id" 2>&1 >/dev/null); then
+      switched=1
+    else
+      errors+="$err"$'\n'
+    fi
+  done <<<"$clients"
+
+  if ((!switched)); then
+    printf '%s' "$errors" >&2
+
+    return 1
+  fi
 }
 
 main() {
@@ -68,11 +105,13 @@ Usage: rn [-h] [-n] DIR_NAME [LABEL]
 
 Open a Rex session for DIR_NAME (one session per worktree) and switch the
 Rex app to it. If a session labelled LABEL already exists, it is reused
-instead of creating a duplicate.
+instead of creating a duplicate. Every connected Rex app switches, unless
+REX_CLIENT names one.
 
 ARGUMENTS:
     DIR_NAME    Directory to start the session's first tab in (required)
-    LABEL       Session label (optional). Defaults to DIR_NAME's basename.
+    LABEL       Label for the session and, when it is created, its first tab
+                (optional). Defaults to DIR_NAME's basename.
                 `quick-terminal` is reserved for Rex's quick terminal.
 
 OPTIONS:
