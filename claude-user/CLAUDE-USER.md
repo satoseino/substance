@@ -32,7 +32,7 @@ When uncertain about a library, API, or technology, perform web search to verify
 
 Do not post comments, create issues, or take any action visible on GitHub unless the user explicitly asks for it. All output defaults to local files.
 
-PR-related write operations (comments, reviews, merges, approvals, etc.) are never performed by any tool or skill, no exceptions — the user always handles these manually.
+PR-related write operations (comments, reviews, merges, approvals, PR creation, etc.) are never performed by any tool or skill. The user always handles these manually, unless a skill the user invoked explicitly grants itself an exemption from this rule, in which case the exemption covers exactly what the skill names and nothing more.
 
 ## Git operations
 

@@ -11,6 +11,8 @@ after the author pushes fixes. They are in daily use, and their bundled scripts 
         ▼
  /sei:write-specs ───► /sei:specs-review-loop ───► /sei:implement-spec ───► /sei:pr-message
    (spec files)         (fix specs in rounds)       (code + commits)        (PR title + body)
+                                                                             or /sei:make-pr
+                                                                             (push + open PR)
 
  reviewing someone's PR
         │
@@ -35,6 +37,7 @@ implemented, and later used as the yardstick in the PR review.
 | [`specs-review-loop`](skills/specs-review-loop/SKILL.md) | Reviews specs against themselves, each other, the current code and the session's decisions; fixes what has a clear fix, and stops on a clean round, a question for you, or the round cap. | `/sei:specs-review-loop <rounds> "<spec> ;; ..." [focus]` |
 | [`implement-spec`](skills/implement-spec/SKILL.md) | Implements a spec on the current branch, committing as it goes. Refuses to run on the default branch (or `main`/`master`), on a detached HEAD, or with a dirty tree. | `/sei:implement-spec <spec> [focus]` |
 | [`pr-message`](skills/pr-message/SKILL.md) | Writes a PR title and description from the conversation, ready for `/copy`. | `/sei:pr-message` |
+| [`make-pr`](skills/make-pr/SKILL.md) | Writes the PR title and description from the conversation, pushes the current branch to its only github.com remote, and opens the PR against the default branch with `gh`. Use it instead of `pr-message` when `/copy` cannot reach your clipboard, e.g. over SSH. | `/sei:make-pr` |
 | [`pr-review`](skills/pr-review/SKILL.md) | `start` checks that the local checkout matches the PR head, reviews the diff against a spec, writes a report with labelled findings (`[C1]`, `[M2]`, `[m3]`) and walks you through accepting or dismissing each. `followup` finds your posted comments by label, rates whether each was addressed, and looks for new problems. | `/sei:pr-review start <pr_url> <spec> <report> <session> [focus]`<br>`/sei:pr-review followup <session> [focus]` |
 | [`pr-comment`](skills/pr-comment/SKILL.md) | Writes the GitHub comment for an accepted finding, opening with the `This is change request [Xn].` line that `followup` matches on. | `/sei:pr-comment <label>` |
 | [`fetch-single-comment`](skills/fetch-single-comment/SKILL.md) | Fetches one conversation or inline review comment by URL and acts on it, by default judging whether it raises a real concern. The only skill Claude may invoke on its own. | `/sei:fetch-single-comment <url> [instructions]` |
@@ -43,10 +46,11 @@ implemented, and later used as the yardstick in the PR review.
 
 ## Design choices
 
-- **Nothing is posted to GitHub.** Reviews, comments and PR messages are written to local files or printed for
-  `/copy`; you decide what to post.
+- **GitHub writes are opt-in.** Reviews, comments and PR messages are written to local files or printed for `/copy`;
+  you decide what to post. `make-pr` is the one skill that pushes a branch and opens a PR, and only when you invoke it.
 - **Git writes are opt-in.** Only `implement-spec` commits, and only on a clean feature branch, never the default branch.
-  `resolve-squash-conflicts` runs `git add` and nothing more.
+  Only `make-pr` pushes, from a clean feature branch and never with `--force`. `resolve-squash-conflicts` runs `git add`
+  and nothing more.
 - **Facts come from scripts, not the model.** GitHub API calls, SHA checks and merge bookkeeping live in bash scripts
   that print a fixed `PASS` / `FAIL` / `ERROR:` protocol, which the skill relays verbatim on failure.
 - **State lives in files.** Review reports carry their triage state in front matter, and session manifests list what to
@@ -96,6 +100,7 @@ namespace, which a lone skill folder does not get.
 | `fetch-single-comment` | `gh` (authenticated), `jq` | github.com comment URLs |
 | `resolve-squash-conflicts` | `git` (`merge-file`, `ls-remote`, `fetch`) | `origin` serves `refs/pull/<n>/head`, as GitHub does |
 | `implement-spec` | `git` (`symbolic-ref`, `ls-remote`) | Refuses `origin`'s default branch (from `origin/HEAD`, else `git ls-remote`), `main`, `master` and a detached HEAD; fails closed when `origin` exists but its default branch can't be determined; grants itself commits and other state-changing local git commands for the rest of the session, but never `push` |
+| `make-pr` | `git`; `gh` >= 2.81.0, authenticated to github.com | Exactly one remote, on github.com (no GitHub Enterprise or SSH host aliases); the PR always targets the repository's default branch, read from the GitHub API; no forks; refuses the default branch, `main`, `master`, a detached HEAD and a dirty tree (untracked files included); never force-pushes |
 | `write-specs`, `specs-review-loop`, `pr-message`, `pr-comment`, `session-file` | none | — |
 
 - Bundled scripts run with the first `bash` on `PATH` and are tested on Bash 3.2 (stock macOS `/bin/bash`) and Bash 5.

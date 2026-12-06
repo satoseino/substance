@@ -202,6 +202,17 @@ Run the suite from the repo root:
 BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/
 ```
 
+Locally, when GNU `parallel` is installed (`BOOTSTRAP.md` lists it), run it in parallel instead. The same `-j` works
+with `SEI_TEST_SCRIPT_BASH=/bin/bash`:
+
+```bash
+BATS_FILE_EXTENSION=sh ./test/bats/bin/bats -j "$(getconf _NPROCESSORS_ONLN)" test/
+```
+
+`-j` also runs the tests within each file in parallel. That is safe because every test keeps its state in its own
+`$BATS_TEST_TMPDIR` (repos, fake `gh`, `TMPDIR`, and `HOME` where a test needs one). New tests must keep it that way:
+no fixed paths, no state shared across tests, no `setup_file`. CI runs the suite serially and needs no `parallel`.
+
 Conventions:
 
 - Test files live flat in `test/*.sh`. Never run bats with `-r`: with `BATS_FILE_EXTENSION=sh` it would pick up `*.sh`
@@ -232,6 +243,6 @@ New or changed skill scripts, and changes to `set-up.sh` or to any other code th
 come with tests in `test/`.
 
 Agents may run the suite without asking — it is local-only (`gh` is stubbed, no network) — and should do so after
-changing any code that has tests, or a test, reporting failures verbatim. To iterate on one file, pass it directly:
-`BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/<file>.sh`. If `test/bats/` is empty, run
-`git submodule update --init --recursive` first.
+changing any code that has tests, or a test, reporting failures verbatim. Use `-j` when `parallel` is on `PATH`. To
+iterate on one file, pass it directly: `BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/<file>.sh`. If `test/bats/`
+is empty, run `git submodule update --init --recursive` first.

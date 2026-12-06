@@ -16,6 +16,10 @@ main() {
     key=auth
   elif (($# >= 2)) && [[ $1 == pr && $2 == view ]]; then
     key=pr-view
+  elif (($# >= 2)) && [[ $1 == repo && $2 == view ]]; then
+    key=repo-view
+  elif (($# >= 2)) && [[ $1 == pr && $2 == create ]]; then
+    key=pr-create
   elif (($# >= 2)) && [[ $1 == api ]]; then
     key="api_${2//\//_}"
   else

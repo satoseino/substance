@@ -127,3 +127,20 @@ script_bash_shim_rejects_missing_file() { #@test
 script_bash_shim_rejects_directory() { #@test
   SEI_TEST_SCRIPT_BASH="$BATS_TEST_TMPDIR" run -1 _common::shim_script_bash
 }
+
+fake_gh_serves_repo_view_and_pr_create() { #@test
+  use_fake_gh
+  fake_gh_respond repo-view '{"defaultBranchRef":{"name":"main"}}'
+  fake_gh_respond pr-create 'https://github.com/o/r/pull/7'
+
+  run gh repo view o/r --json defaultBranchRef --jq .defaultBranchRef.name
+  assert_success
+  assert_output 'main'
+
+  run gh pr create --repo o/r --base main --head feature --title=T --body=B
+  assert_success
+  assert_output 'https://github.com/o/r/pull/7'
+
+  run cat "$FAKE_GH_DIR/calls.log"
+  assert_line 'pr create --repo o/r --base main --head feature --title=T --body=B'
+}

@@ -1,0 +1,289 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+# Prefixes of the accepted github.com remote URLs, then OWNER and REPO. The
+# `.git` and trailing `/` suffixes are stripped before matching.
+_github_url_re='^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$'
+_repo_name_re='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
+_non_space_re='[^[:space:]]'
+_pr_number_re='^[0-9]+$'
+
+# Copy of `_gh_preflight` in pr-review/scripts/lib/gh-preflight.sh. Keep the
+# two in sync by hand: skill folders stay self-contained, so neither sources
+# the other.
+#
+# Checks that `gh` is installed, new enough (>= 2.81.0, for
+# `gh auth status --json`), and logged into github.com. On success prints the
+# current GitHub login and returns 0; on failure prints `ERROR: <reason>` and
+# returns 1. Call it in a command substitution so callers can relay the output.
+_gh_preflight() {
+  if ! command -v gh &>/dev/null; then
+    echo "ERROR: gh CLI not found. Install it: https://cli.github.com/"
+    return 1
+  fi
+
+  local raw
+  if ! raw=$(gh auth status --json hosts --jq '.hosts."github.com"[0].login' 2>&1); then
+    if [[ $raw == *"unknown flag"* ]]; then
+      echo "ERROR: gh CLI is too old (needs >= 2.81.0 for 'gh auth status --json'). Upgrade gh and try again."
+    else
+      echo "ERROR: $raw"
+    fi
+    return 1
+  fi
+
+  local login
+  login=$(head -n1 <<<"$raw")
+
+  if [[ -z $login ]] || [[ $login == "null" ]] || ! [[ $login =~ ^[A-Za-z0-9-]+$ ]]; then
+    echo "ERROR: not logged into GitHub via gh. Run: gh auth login"
+    return 1
+  fi
+
+  printf '%s' "$login"
+}
+
+# _one_line FILE
+# Print FILE with newlines replaced by spaces and trailing spaces dropped, so
+# relayed tool output keeps the one-line stdout contract.
+_one_line() {
+  local s
+  s=$(tr '\n' ' ' <"$1")
+  s=${s%"${s##*[! ]}"}
+  printf '%s' "$s"
+}
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: create-pr [-h] <message_file>
+
+Push the current branch to the repository's only remote and open a pull request
+for it against the repository's default branch with `gh pr create`.
+
+The message file holds the PR title on line 1, a blank line 2, and the PR body
+(GitHub-flavored markdown) from line 3 onward.
+
+Before pushing, checks that the current directory is inside a git work tree,
+that HEAD is on a named branch, that the working tree is clean (no untracked
+files either), that exactly one remote is configured and that it points at a
+github.com repository (`git@github.com:OWNER/REPO`, `ssh://git@github.com/OWNER/REPO`
+or `https://github.com/OWNER/REPO`, each with an optional `.git` and/or trailing
+`/`), that `gh` (>= 2.81.0) is installed and logged into github.com, and that the
+branch is neither the repository's default branch (read from the GitHub API) nor
+`main`/`master`. Never force-pushes and never skips hooks.
+
+Except with `-h`, prints exactly one of the following lines to stdout for
+consumption by an LLM:
+
+    MAKE-PR: CREATED <pr_url>
+
+    MAKE-PR: FAIL — <details>
+
+    ERROR: <reason>
+
+Always exits 0; the outcome is conveyed by stdout alone. The message file is
+deleted after `MAKE-PR: CREATED` and kept in every other case, so a retry can
+reuse it.
+
+ARGUMENTS:
+    message_file   Path to the PR message file
+
+OPTIONS:
+    -h             Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# != 1)); then
+    echo "ERROR: create-pr takes exactly one positional argument: <message_file>"
+
+    return 0
+  fi
+
+  local message_file=$1
+  if ! [[ -f $message_file && -r $message_file ]]; then
+    echo "ERROR: malformed message file $message_file: not a readable regular file"
+
+    return 0
+  fi
+
+  local title line2 body
+  title=$(sed -n 1p "$message_file")
+  line2=$(sed -n 2p "$message_file")
+  body=$(sed -n '3,$p' "$message_file")
+
+  if ! [[ $title =~ $_non_space_re ]]; then
+    echo "ERROR: malformed message file $message_file: line 1 (the title) is empty"
+
+    return 0
+  fi
+
+  if [[ -n $line2 ]]; then
+    echo "ERROR: malformed message file $message_file: line 2 must be empty"
+
+    return 0
+  fi
+
+  if ! [[ $body =~ $_non_space_re ]]; then
+    echo "ERROR: malformed message file $message_file: the body (line 3 onward) is empty"
+
+    return 0
+  fi
+
+  if ! stderr_file=$(mktemp 2>&1); then
+    echo "ERROR: $stderr_file"
+
+    return 0
+  fi
+  trap 'rm -f "$stderr_file"' EXIT
+
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>"$stderr_file"; then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local branch
+  if ! branch=$(git symbolic-ref -q --short HEAD); then
+    echo "MAKE-PR: FAIL — HEAD is detached; check out a feature branch first"
+
+    return 0
+  fi
+
+  local status_output
+  if ! status_output=$(git status --porcelain 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  if [[ -n $status_output ]]; then
+    echo "MAKE-PR: FAIL — the working tree has uncommitted changes; commit, stash, or discard them first"
+
+    return 0
+  fi
+
+  local remotes_output remote="" remote_count=0 remote_names="" name
+  if ! remotes_output=$(git remote 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  while IFS= read -r name; do
+    if [[ -n $name ]]; then
+      remote_count=$((remote_count + 1))
+      remote=$name
+      remote_names="${remote_names:+$remote_names, }$name"
+    fi
+  done <<<"$remotes_output"
+
+  if ((remote_count == 0)); then
+    echo "MAKE-PR: FAIL — no git remote is configured"
+
+    return 0
+  fi
+
+  if ((remote_count > 1)); then
+    echo "MAKE-PR: FAIL — more than one git remote ($remote_names); only a single remote is supported"
+
+    return 0
+  fi
+
+  local url
+  if ! url=$(git remote get-url "$remote" 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local stripped=${url%/}
+  stripped=${stripped%.git}
+  if ! [[ $stripped =~ $_github_url_re ]]; then
+    echo "MAKE-PR: FAIL — remote '$remote' ($url) is not a github.com repository; GitHub Enterprise and SSH host aliases are not supported"
+
+    return 0
+  fi
+  local repo="${BASH_REMATCH[2]}/${BASH_REMATCH[3]}"
+
+  local gh_check
+  if ! gh_check=$(_gh_preflight); then
+    echo "$gh_check"
+
+    return 0
+  fi
+
+  # GitHub resolves OWNER/REPO case-insensitively and follows renames, but
+  # `gh pr create` prints the canonical URL. Read the canonical name here and
+  # use it from now on, so the URL check below matches. Neither a name nor a
+  # branch can contain a space.
+  local repo_view canonical_repo default_branch
+  if ! repo_view=$(gh repo view "$repo" --json nameWithOwner,defaultBranchRef \
+    --jq '.nameWithOwner + " " + (.defaultBranchRef.name // "")' 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  canonical_repo=${repo_view%% *}
+  default_branch=${repo_view#* }
+
+  if [[ $repo_view != *" "* ]] || ! [[ $canonical_repo =~ $_repo_name_re ]]; then
+    echo "ERROR: could not read the canonical name of $repo: $repo_view"
+
+    return 0
+  fi
+  repo=$canonical_repo
+
+  if [[ -z $default_branch ]]; then
+    echo "ERROR: could not read the default branch of $repo"
+
+    return 0
+  fi
+
+  if [[ $branch == main || $branch == master || $branch == "$default_branch" ]]; then
+    echo "MAKE-PR: FAIL — refusing to open a PR from '$branch' (the default branch or main/master); check out a feature branch first"
+
+    return 0
+  fi
+
+  # GIT_TERMINAL_PROMPT=0: fail instead of waiting for credentials on a prompt
+  # nobody can answer.
+  if ! GIT_TERMINAL_PROMPT=0 git push -q -u "$remote" "HEAD:refs/heads/$branch" </dev/null >/dev/null 2>"$stderr_file"; then
+    echo "MAKE-PR: FAIL — git push failed: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local pr_output
+  if ! pr_output=$(gh pr create --repo "$repo" --base "$default_branch" --head "$branch" \
+    --title="$title" --body="$body" </dev/null 2>"$stderr_file"); then
+    echo "MAKE-PR: FAIL — pushed '$branch' but gh pr create failed: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local pr_url="" line
+  while IFS= read -r line; do
+    if [[ -n $line ]]; then
+      pr_url=$line
+    fi
+  done <<<"$pr_output"
+
+  local url_prefix="https://github.com/$repo/pull/"
+  local pr_number=${pr_url#"$url_prefix"}
+  if ! [[ $pr_url == "$url_prefix"* && $pr_number =~ $_pr_number_re ]]; then
+    printf '%s' "$pr_output" >"$stderr_file"
+    echo "ERROR: unexpected gh pr create output: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  rm -f "$message_file" 2>/dev/null || true
+  echo "MAKE-PR: CREATED $pr_url"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

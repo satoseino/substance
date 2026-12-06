@@ -89,8 +89,11 @@ From now on perform all CLI operations in Rex.
 brew install fzf bat tree jq yq git \
   neovim ripgrep luarocks \
   go uv fnm \
-  gh shellcheck shfmt pre-commit \
+  gh shellcheck shfmt pre-commit parallel \
   mongosh redis hugo
+
+# Acknowledge GNU parallel's citation notice once (type "will cite").
+parallel --citation
 
 brew install satoseino/tap/cli-toolkit satoseino/tap/gelato
 
