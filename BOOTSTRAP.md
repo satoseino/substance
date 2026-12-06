@@ -89,7 +89,7 @@ From now on perform all CLI operations in Rex.
 brew install fzf bat tree jq yq git \
   neovim ripgrep luarocks \
   go uv fnm \
-  gh shellcheck pre-commit \
+  gh shellcheck shfmt pre-commit \
   mongosh redis hugo
 
 brew install satoseino/tap/cli-toolkit satoseino/tap/gelato
@@ -109,7 +109,6 @@ Then
 ## Install Go Executables
 
 ```bash
-go install mvdan.cc/sh/v3/cmd/shfmt@latest
 go install golang.org/x/tools/cmd/godoc@latest
 go install golang.org/x/pkgsite
 go install github.com/air-verse/air@latest

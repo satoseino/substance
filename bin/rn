@@ -91,7 +91,7 @@ _select_session() {
     fi
   done <<<"$clients"
 
-  if ((!switched)); then
+  if ((! switched)); then
     printf '%s' "$errors" >&2
 
     return 1
