@@ -110,6 +110,23 @@ sei-ip() {
   printf "\n"
 }
 
+daily-updates() {
+  subp
+
+  vimpacks-sync
+
+  brew update
+
+  local upgrade
+  printf "\n"
+  read -r -p $'\033[36mContinue? [Y/n]:\033[0m ' upgrade
+  printf "\n"
+
+  if [[ "${upgrade:-y}" == [Yy] ]]; then
+    brew upgrade
+  fi
+}
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
   ls-jdk() {
     /usr/libexec/java_home -V
