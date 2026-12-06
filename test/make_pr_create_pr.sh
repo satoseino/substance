@@ -5,7 +5,7 @@ load "test_helper/common"
 load "test_helper/git_repo"
 
 AUTH_OK='{"hosts":{"github.com":[{"login":"test-user","active":true}]}}'
-DEFAULT_MAIN='{"defaultBranchRef":{"name":"main"}}'
+REPO_VIEW_JQ='.nameWithOwner + " " + (.defaultBranchRef.name // "")'
 PR_URL='https://github.com/o/r/pull/7'
 
 setup() {
@@ -34,13 +34,14 @@ write_msg() {
   printf '%s\n\n%s\n' "$1" "$2" >"$MSG"
 }
 
-# gh_ok [REPO_VIEW_JSON]
-# Fake `gh` logged in, with `repo view` reporting REPO_VIEW_JSON (default
-# branch `main` by default) and `pr create` succeeding with $PR_URL.
+# gh_ok [DEFAULT_BRANCH [NAME_WITH_OWNER]]
+# Fake `gh` logged in, with `repo view` reporting DEFAULT_BRANCH (default
+# `main`) and NAME_WITH_OWNER (default `o/r`), and `pr create` succeeding with
+# $PR_URL.
 gh_ok() {
   use_fake_gh
   fake_gh_respond auth "$AUTH_OK"
-  fake_gh_respond repo-view "${1:-$DEFAULT_MAIN}"
+  fake_gh_respond repo-view "{\"nameWithOwner\":\"${2:-o/r}\",\"defaultBranchRef\":{\"name\":\"${1:-main}\"}}"
   fake_gh_respond pr-create "$PR_URL"$'\n'
 }
 
@@ -194,20 +195,20 @@ non_github_remote() { #@test
 
 uses_remote_name_not_origin() { #@test
   git remote rename origin gh-remote
-  gh_ok '{"defaultBranchRef":{"name":"feature"}}'
+  gh_ok feature
 
   run_script "$MSG"
 
   assert_refused feature
   run cat "$FAKE_GH_DIR/calls.log"
-  assert_line "$(expected_call repo view o/r --json defaultBranchRef --jq .defaultBranchRef.name)"
+  assert_line "$(expected_call repo view o/r --json nameWithOwner,defaultBranchRef --jq "$REPO_VIEW_JQ")"
 }
 
 accepted_url_forms() { #@test
   local url
   # `repo view` reports the current branch as default, so the script stops
   # before a push that pushInsteadOf would not redirect for these URLs.
-  gh_ok '{"defaultBranchRef":{"name":"feature"}}'
+  gh_ok feature
   for url in git@github.com:o/r.git git@github.com:o/r ssh://git@github.com/o/r.git ssh://git@github.com/o/r \
     https://github.com/o/r https://github.com/o/r.git https://github.com/o/r/ https://github.com/o/r.git/; do
     git remote set-url origin "$url"
@@ -217,7 +218,7 @@ accepted_url_forms() { #@test
 
     assert_refused feature
     run cat "$FAKE_GH_DIR/calls.log"
-    assert_line "$(expected_call repo view o/r --json defaultBranchRef --jq .defaultBranchRef.name)"
+    assert_line "$(expected_call repo view o/r --json nameWithOwner,defaultBranchRef --jq "$REPO_VIEW_JQ")"
   done
   assert_not_pushed
 }
@@ -262,7 +263,8 @@ repo_view_fails() { #@test
 }
 
 repo_view_empty_default_branch() { #@test
-  gh_ok '{"defaultBranchRef":null}'
+  gh_ok
+  fake_gh_respond repo-view '{"nameWithOwner":"o/r","defaultBranchRef":null}'
 
   run_script "$MSG"
 
@@ -270,8 +272,38 @@ repo_view_empty_default_branch() { #@test
   assert_not_pushed
 }
 
+repo_view_bad_canonical_name() { #@test
+  local json
+  gh_ok
+  for json in '{"defaultBranchRef":{"name":"main"}}' '{"nameWithOwner":"o/r/x","defaultBranchRef":{"name":"main"}}'; do
+    fake_gh_respond repo-view "$json"
+
+    run_script "$MSG"
+
+    assert_success
+    assert_output --regexp '^ERROR: could not read the canonical name of o/r: '
+  done
+  assert_not_pushed
+}
+
+uses_canonical_repo_name() { #@test
+  # GitHub resolves O/R-Old to o/r (case and rename), and `gh pr create`
+  # prints the canonical URL.
+  git remote set-url origin https://github.com/O/R-Old.git
+  git config --add "url.$BARE.pushInsteadOf" https://github.com/O/R-Old.git
+  gh_ok main o/r
+
+  run_script "$MSG"
+
+  assert_line_out "MAKE-PR: CREATED $PR_URL"
+  [[ ! -e $MSG ]]
+  run cat "$FAKE_GH_DIR/calls.log"
+  assert_line "$(expected_call repo view O/R-Old --json nameWithOwner,defaultBranchRef --jq "$REPO_VIEW_JQ")"
+  assert_line --partial "$(expected_call pr create --repo o/r --base main --head feature)"
+}
+
 refuses_reported_default_branch() { #@test
-  gh_ok '{"defaultBranchRef":{"name":"trunk"}}'
+  gh_ok trunk
   git checkout -q -b trunk
 
   run_script "$MSG"
@@ -282,7 +314,7 @@ refuses_reported_default_branch() { #@test
 }
 
 refuses_main() { #@test
-  gh_ok '{"defaultBranchRef":{"name":"trunk"}}'
+  gh_ok trunk
   git checkout -q main
 
   run_script "$MSG"

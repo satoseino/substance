@@ -5,6 +5,7 @@ set -eu -o pipefail
 # Prefixes of the accepted github.com remote URLs, then OWNER and REPO. The
 # `.git` and trailing `/` suffixes are stripped before matching.
 _github_url_re='^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$'
+_repo_name_re='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
 _non_space_re='[^[:space:]]'
 _pr_number_re='^[0-9]+$'
 
@@ -214,12 +215,26 @@ EOF
     return 0
   fi
 
-  local default_branch
-  if ! default_branch=$(gh repo view "$repo" --json defaultBranchRef --jq .defaultBranchRef.name 2>"$stderr_file"); then
+  # GitHub resolves OWNER/REPO case-insensitively and follows renames, but
+  # `gh pr create` prints the canonical URL. Read the canonical name here and
+  # use it from now on, so the URL check below matches. Neither a name nor a
+  # branch can contain a space.
+  local repo_view canonical_repo default_branch
+  if ! repo_view=$(gh repo view "$repo" --json nameWithOwner,defaultBranchRef \
+    --jq '.nameWithOwner + " " + (.defaultBranchRef.name // "")' 2>"$stderr_file"); then
     echo "ERROR: $(_one_line "$stderr_file")"
 
     return 0
   fi
+  canonical_repo=${repo_view%% *}
+  default_branch=${repo_view#* }
+
+  if [[ $repo_view != *" "* ]] || ! [[ $canonical_repo =~ $_repo_name_re ]]; then
+    echo "ERROR: could not read the canonical name of $repo: $repo_view"
+
+    return 0
+  fi
+  repo=$canonical_repo
 
   if [[ -z $default_branch ]]; then
     echo "ERROR: could not read the default branch of $repo"
