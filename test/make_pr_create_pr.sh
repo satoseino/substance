@@ -10,6 +10,9 @@ PR_URL='https://github.com/o/r/pull/7'
 
 setup() {
   common_setup
+  # A fake `gh` with no responses: an unexpected call fails closed at
+  # `_gh_preflight` instead of reaching the real, logged-in `gh`.
+  use_fake_gh
   SCRIPT="$SKILLS_DIR/make-pr/scripts/create-pr"
   BARE="$BATS_TEST_TMPDIR/bare.git"
   MSG="$BATS_TEST_TMPDIR/msg/pr-message.md"
@@ -35,11 +38,10 @@ write_msg() {
 }
 
 # gh_ok [DEFAULT_BRANCH [NAME_WITH_OWNER]]
-# Fake `gh` logged in, with `repo view` reporting DEFAULT_BRANCH (default
+# The fake `gh` logged in, with `repo view` reporting DEFAULT_BRANCH (default
 # `main`) and NAME_WITH_OWNER (default `o/r`), and `pr create` succeeding with
 # $PR_URL.
 gh_ok() {
-  use_fake_gh
   fake_gh_respond auth "$AUTH_OK"
   fake_gh_respond repo-view "{\"nameWithOwner\":\"${2:-o/r}\",\"defaultBranchRef\":{\"name\":\"${1:-main}\"}}"
   fake_gh_respond pr-create "$PR_URL"$'\n'
@@ -57,6 +59,10 @@ assert_line_out() {
 assert_not_pushed() {
   run git --git-dir="$BARE" rev-parse -q --verify refs/heads/feature
   assert_failure
+}
+
+assert_no_gh_calls() {
+  [[ ! -e $FAKE_GH_DIR/calls.log ]]
 }
 
 assert_refused() {
@@ -145,6 +151,8 @@ detached_head() { #@test
   run_script "$MSG"
 
   assert_line_out 'MAKE-PR: FAIL — HEAD is detached; check out a feature branch first'
+  assert_no_gh_calls
+  assert_not_pushed
 }
 
 dirty_tree() { #@test
@@ -153,6 +161,8 @@ dirty_tree() { #@test
   run_script "$MSG"
 
   assert_line_out 'MAKE-PR: FAIL — the working tree has uncommitted changes; commit, stash, or discard them first'
+  assert_no_gh_calls
+  assert_not_pushed
 }
 
 untracked_file() { #@test
@@ -161,6 +171,8 @@ untracked_file() { #@test
   run_script "$MSG"
 
   assert_line_out 'MAKE-PR: FAIL — the working tree has uncommitted changes; commit, stash, or discard them first'
+  assert_no_gh_calls
+  assert_not_pushed
 }
 
 no_remote() { #@test
@@ -169,6 +181,8 @@ no_remote() { #@test
   run_script "$MSG"
 
   assert_line_out 'MAKE-PR: FAIL — no git remote is configured'
+  assert_no_gh_calls
+  assert_not_pushed
 }
 
 two_remotes() { #@test
@@ -177,6 +191,7 @@ two_remotes() { #@test
   run_script "$MSG"
 
   assert_line_out 'MAKE-PR: FAIL — more than one git remote (origin, upstream); only a single remote is supported'
+  assert_no_gh_calls
   assert_not_pushed
 }
 
@@ -190,6 +205,7 @@ non_github_remote() { #@test
 
     assert_line_out "MAKE-PR: FAIL — remote 'origin' ($url) is not a github.com repository; GitHub Enterprise and SSH host aliases are not supported"
   done
+  assert_no_gh_calls
   assert_not_pushed
 }
 
@@ -233,7 +249,6 @@ gh_missing() { #@test
 }
 
 gh_too_old() { #@test
-  use_fake_gh
   fake_gh_respond auth '' 1 'unknown flag: --json'
 
   run_script "$MSG"
@@ -243,7 +258,6 @@ gh_too_old() { #@test
 }
 
 gh_not_logged_in() { #@test
-  use_fake_gh
   fake_gh_respond auth '{"hosts":{}}'
 
   run_script "$MSG"
