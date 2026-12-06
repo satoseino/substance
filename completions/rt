@@ -1,1 +1,17 @@
-gt
+_sei_rt::complete() {
+  local label
+  label=$(basename "$(pwd)")
+
+  if ((COMP_CWORD == 1)) && [[ $2 == -* ]]; then
+    compgen -V COMPREPLY -W "-h -t" -- "$2"
+  elif ((COMP_CWORD == 1)) || { ((COMP_CWORD == 2)) && [[ ${COMP_WORDS[1]} == -t ]]; }; then
+    # Not via compgen -W, which would split a label with spaces.
+    if [[ $label == "$2"* ]]; then
+      COMPREPLY=("$label")
+    fi
+  fi
+
+  return 0
+} && complete -o bashdefault -F _sei_rt::complete rt
+
+# vim: set ft=bash :

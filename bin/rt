@@ -8,24 +8,36 @@ main() {
   if (($# > 0)) && [[ $1 == "-h" ]]; then
     cat <<'EOF'
 Usage: rt [-h] SESSION_LABEL
+       rt -t TAB_LABEL
 
-Rename the current Rex session (the one holding this shell's block). Works
-from inside a NeoVim terminal buffer too. The `quick-terminal` label belongs
-to the quick terminal: rt refuses to rename that session, or to give the
-label to another one. To rename a tab, use the app's own "Rename Tab".
+Rename the current Rex session (the one holding this shell's block), or with
+-t, the current tab. Works from inside a NeoVim terminal buffer too. The
+`quick-terminal` label belongs to the quick terminal: rt refuses to rename
+that session, or to give the label to another one.
 
 ARGUMENTS:
-    SESSION_LABEL   Label to set
+    SESSION_LABEL   Session label to set
 
 OPTIONS:
+    -t TAB_LABEL    Rename the current tab to TAB_LABEL instead
     -h              Show this help message
 EOF
 
     return 0
   fi
 
+  local tab=0
+  if (($# > 0)) && [[ $1 == "-t" ]]; then
+    tab=1
+    shift
+  fi
+
   if (($# != 1)); then
-    sei::log_error "rt expects exactly one argument"
+    if ((tab)); then
+      sei::log_error "rt -t expects exactly one argument: TAB_LABEL"
+    else
+      sei::log_error "rt expects exactly one argument"
+    fi
 
     return 1
   fi
@@ -34,6 +46,13 @@ EOF
     sei::log_error "rt: not running inside Rex (REX_BLOCK is empty)"
 
     return 1
+  fi
+
+  if ((tab)); then
+    # With no WINDOW argument, Rex renames the tab holding REX_BLOCK.
+    rex window rename "$1"
+
+    return
   fi
 
   # The quick terminal is detected by its label, so it must stay on that session and on no other.
