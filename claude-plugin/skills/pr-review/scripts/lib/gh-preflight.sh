@@ -1,5 +1,7 @@
 # Shared `gh` pre-flight check for the pr-review scripts. Sourced, not
 # executed. Every script must call `_gh_preflight` before its first `gh` call.
+# make-pr/scripts/create-pr holds a copy of `_gh_preflight`; keep the two in sync.
+# The copy is deliberate: skill folders stay self-contained.
 
 # Checks that `gh` is installed, new enough (>= 2.81.0, for
 # `gh auth status --json`), and logged into github.com. On success prints the
