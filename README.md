@@ -40,15 +40,11 @@ Initialize them once per clone, then run the suite from the repo root:
 
 ```bash
 git submodule update --init --recursive
-BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/
+make test
 ```
 
-With GNU `parallel` installed (see [BOOTSTRAP.md](./BOOTSTRAP.md)), add `-j` to run the tests in parallel, which is
-several times faster:
-
-```bash
-BATS_FILE_EXTENSION=sh ./test/bats/bin/bats -j "$(getconf _NPROCESSORS_ONLN)" test/
-```
+`make test` runs the tests in parallel when GNU `parallel` is on `PATH` (see [BOOTSTRAP.md](./BOOTSTRAP.md)), and
+serially otherwise.
 
 CI runs the suite (serially) and `shellcheck`/`shfmt` on every push and PR to `main`.
 See [CLAUDE.md](./CLAUDE.md#testing) for test conventions.
