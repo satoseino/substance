@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Roughly every two weeks (cron has no "every other week"), so a new Neovim
+  # release that breaks test/nvim_rex.sh shows up without waiting for a push.
+  schedule:
+    - cron: "0 6 1,15 * *"
 
 permissions:
   contents: read
@@ -19,13 +23,29 @@ jobs:
         with:
           submodules: recursive
 
+      # Unpinned on purpose: test/nvim_rex.sh guards against Neovim changes
+      # that would break the Rex handlers (e.g. OSC 52 no longer raising
+      # TermRequest), so it runs on the latest stable release, ahead of the
+      # local upgrade. `releases/latest` skips the `nightly` pre-release.
+      # SEI_REQUIRE_NVIM below makes those tests fail, not skip, if Neovim
+      # turns out unusable.
+      - name: Install Neovim
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/nvim.tar.gz" \
+            https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
+          tar -xzf "$RUNNER_TEMP/nvim.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >>"$GITHUB_PATH"
+
       - name: Print tool versions
         run: |
           bash --version | head -n 1
           git --version | head -n 1
           jq --version | head -n 1
+          nvim --version | head -n 1
 
       - name: Run bats tests
+        env:
+          SEI_REQUIRE_NVIM: "1"
         run: BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/
 
   # Skill scripts ship to other users and must run on the Bash 3.2.57 that

@@ -33,6 +33,7 @@ options → autocmds → commands → mappings
 |------|---------|
 | `lua/plugins/*.lua` | lazy.nvim plugin specs (each file returns a table) |
 | `lua/configs/fold.lua` | Layered fold config module (treesitter + LSP); called from `autocmds.lua` |
+| `lua/configs/rex.lua` | Rex OSC 7501/777/52 forwarding and `7501;?` reply; set up from `autocmds.lua` inside Rex only |
 | `lua/chadrc.lua` | NvChad UI/theme config and Mason package list |
 | `lua/options.lua` | Vim options extending `nvchad.options` |
 | `lua/autocmds.lua` | Autocommands extending `nvchad.autocmds` |
