@@ -19,11 +19,22 @@ jobs:
         with:
           submodules: recursive
 
+      # Pinned to the release in use locally. Without Neovim the test/nvim_rex.sh
+      # tests skip, including the alarm for an upgrade that stops raising
+      # TermRequest for OSC 52.
+      - name: Install Neovim
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/nvim.tar.gz" \
+            https://github.com/neovim/neovim/releases/download/v0.12.7/nvim-linux-x86_64.tar.gz
+          tar -xzf "$RUNNER_TEMP/nvim.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >>"$GITHUB_PATH"
+
       - name: Print tool versions
         run: |
           bash --version | head -n 1
           git --version | head -n 1
           jq --version | head -n 1
+          nvim --version | head -n 1
 
       - name: Run bats tests
         run: BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/

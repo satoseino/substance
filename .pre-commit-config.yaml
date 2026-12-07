@@ -36,6 +36,13 @@ repos:
         language: system
         files: ^claude-user/settings\.json$
 
+      - id: nvim-claudecode-osc-check
+        name: nvim-claudecode-osc-check
+        entry: bin/nvim-claudecode-osc-check
+        language: system
+        files: ^nvim/lazy-lock\.json$
+        pass_filenames: false
+
   - repo: https://github.com/satoseino/shell-cmd-on-change
     rev: "2.1.1"
     hooks:

@@ -32,9 +32,13 @@ dnf as the primary package manager and Homebrew on Linux (`/home/linuxbrew/.linu
 make test
 ```
 
-`pre-commit` is configured in `.pre-commit-config.yaml` with five hooks:
+`pre-commit` is configured in `.pre-commit-config.yaml` with seven hooks:
 - **gelato** — secret scanning on every commit.
 - **shellcheck** and **shfmt** (`shfmt -w -i 2`) — lint and format the shell files on every commit.
+- **check-no-rex-hook** — runs `bin/check-no-rex-hook` when `claude-user/settings.json` changes, so Rex's SessionStart
+  hook is never committed.
+- **nvim-claudecode-osc-check** — runs `bin/nvim-claudecode-osc-check` when `nvim/lazy-lock.json` changes. It fails if
+  the pinned claudecode.nvim checkout handles terminal sequences that `nvim/lua/configs/rex.lua` already forwards.
 - **shell-cmd-on-change** `set-up` — automatically re-runs `set-up.sh` on `post-merge` when `.keep` changes.
 - **shell-cmd-on-change** `nvim-lazy-restore` — runs `nvim --headless '+Lazy! restore' +qa` on `post-merge` when
   `nvim/lazy-lock.json` changes.
@@ -170,7 +174,8 @@ Key rules:
 Steps to add a new script:
 
 1. Create the executable in `bin/<name>` using the structure above.
-2. Add a matching bash completion file in `completions/<name>`.
+2. Add a matching bash completion file in `completions/<name>`. Skip it for scripts that only run as pre-commit hooks
+   (`check-no-rex-hook`, `nvim-claudecode-osc-check`).
 3. Run `./set-up.sh` — it symlinks everything in `bin/` into `~/.local/bin` automatically.
 4. Run `date > .keep` and commit the result. The `shell-cmd-on-change` pre-commit hook watches `.keep`; when other clones pull this commit, their `post-merge` hook will detect the change and automatically run `./set-up.sh` to pick up the new script.
 5. Run `acmd -d` to invalidate the cache.
@@ -219,6 +224,10 @@ Conventions:
     matches its folder.
   - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
   - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
+  - `nvim_rex.sh`: the Rex handlers in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from
+    `test/nvim/rex_cases.lua` (one `#@test` per case). Skips without Neovim 0.12+; CI installs Neovim in `bats-test`
+    only.
+  - `nvim_claudecode_osc_check.sh`: `bin/nvim-claudecode-osc-check`, against a fake checkout and lock file.
 - Mark each test with the inline marker: `name() { #@test`.
 - Every test file runs `load "test_helper/common"`, and its `setup()` calls `common_setup` first (points `TMPDIR` at the
   per-test temp dir).
