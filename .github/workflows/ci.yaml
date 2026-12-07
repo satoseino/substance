@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Roughly every two weeks (cron has no "every other week"), so a new Neovim
+  # release that breaks test/nvim_rex.sh shows up without waiting for a push.
+  schedule:
+    - cron: "0 6 1,15 * *"
 
 permissions:
   contents: read
@@ -19,13 +23,15 @@ jobs:
         with:
           submodules: recursive
 
-      # Pinned to the release in use locally. Without Neovim the test/nvim_rex.sh
-      # tests skip, including the alarm for an upgrade that stops raising
-      # TermRequest for OSC 52.
+      # Unpinned on purpose: test/nvim_rex.sh guards against Neovim changes
+      # that would break the Rex handlers (e.g. OSC 52 no longer raising
+      # TermRequest), so it runs on the latest stable release, ahead of the
+      # local upgrade. `releases/latest` skips the `nightly` pre-release.
+      # Without Neovim those tests skip.
       - name: Install Neovim
         run: |
           curl -fsSL -o "$RUNNER_TEMP/nvim.tar.gz" \
-            https://github.com/neovim/neovim/releases/download/v0.12.7/nvim-linux-x86_64.tar.gz
+            https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
           tar -xzf "$RUNNER_TEMP/nvim.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >>"$GITHUB_PATH"
 
