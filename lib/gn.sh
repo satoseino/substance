@@ -1,10 +1,12 @@
-#!/usr/bin/env bash
+if [[ -n "${_sei_module_set_gn+x}" ]]; then
+  return
+fi
 
-set -eu -o pipefail
+_sei_module_set_gn=1
 
-source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/../lib/utils.sh"
+source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/utils.sh"
 
-_open_tab() {
+_sei_gn::open_tab() {
   local dir=$1 title=${2:-}
 
   local target
@@ -17,7 +19,7 @@ _open_tab() {
   local escaped="${target//\\/\\\\}"
   escaped="${escaped//\"/\\\"}"
 
-  # When a TITLE is given, feed `gt <title>` (see bin/gt) to the new tab's shell
+  # When a TITLE is given, feed `gt <title>` (see lib/gt.sh) to the new tab's shell
   # as `initial input`. It is delivered to the shell's stdin and runs after init
   # finishes, overriding the directory-basename title that shell integration
   # sets at startup. Ghostty is configured with `shell-integration-features =
@@ -48,7 +50,7 @@ end tell
 EOF
 }
 
-main() {
+gn() {
   if (($# > 0)) && [[ $1 == "-h" ]]; then
     cat <<'EOF'
 Usage: gn [-h] DIR_NAME [TITLE]
@@ -79,9 +81,22 @@ EOF
     return 1
   fi
 
-  _open_tab "$@"
+  _sei_gn::open_tab "$@"
 }
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  main "$@"
-fi
+_sei_gn::complete() {
+  if ((COMP_CWORD == 1)); then
+    compgen -V COMPREPLY -d -- "$2"
+
+    return 0
+  elif ((COMP_CWORD == 2)) && [[ -z $2 ]]; then
+    # Offer the directory's basename as a default tab title.
+    COMPREPLY=("$(basename "${COMP_WORDS[1]}")")
+
+    return 0
+  fi
+
+  return 0
+} && complete -o bashdefault -F _sei_gn::complete gn
+
+_sei_commands_list+=("gn")
