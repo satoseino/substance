@@ -23,7 +23,8 @@ nvim/lazy-lock.json changes.
 It checks that the checkout's HEAD is the commit pinned in the lock file, then greps the
 *.lua files under its lua/ and plugin/ folders (not READMEs or tests) for TermRequest,
 nvim_ui_send, osc52, and the literal sequence starts ]52; ]777; ]7501;. On a match it
-prints each file:line:text; compare them against nvim/lua/configs/rex.lua.
+prints each file:line:text; compare them against nvim/lua/configs/rex.lua. A checkout with
+neither folder fails too, since nothing would be scanned.
 
 Once a match has been reviewed and the Rex handlers adapted, edit this script's patterns or
 add a narrow exclusion, so the hook does not fail on every later bump. A one-off
@@ -75,8 +76,9 @@ EOF
     fi
   done
   if ((${#dirs[@]} == 0)); then
-    sei::log_info "claudecode.nvim ${pinned:0:7}: no terminal-sequence handling found."
-    return 0
+    sei::log_error "$checkout has neither lua/ nor plugin/, so nothing was scanned."
+    sei::log_error "If claudecode.nvim moved its code, update this script's scan folders."
+    return 1
   fi
 
   local matches status=0

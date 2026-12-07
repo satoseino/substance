@@ -104,6 +104,16 @@ ignores_tests_folder() { #@test
   assert_success
 }
 
+fails_when_nothing_to_scan() { #@test
+  (cd "$CHECKOUT" && git rm -rq lua && commit_all "drop lua")
+  _pin_head
+
+  run "$SCRIPT"
+  assert_failure
+  assert_output --partial "$CHECKOUT has neither lua/ nor plugin/, so nothing was scanned."
+  refute_output --partial "no terminal-sequence handling found"
+}
+
 fails_when_head_differs_from_lock() { #@test
   local pinned=0123456789abcdef0123456789abcdef01234567
   _pin "$pinned"
