@@ -27,7 +27,8 @@ jobs:
       # that would break the Rex handlers (e.g. OSC 52 no longer raising
       # TermRequest), so it runs on the latest stable release, ahead of the
       # local upgrade. `releases/latest` skips the `nightly` pre-release.
-      # Without Neovim those tests skip.
+      # SEI_REQUIRE_NVIM below makes those tests fail, not skip, if Neovim
+      # turns out unusable.
       - name: Install Neovim
         run: |
           curl -fsSL -o "$RUNNER_TEMP/nvim.tar.gz" \
@@ -43,6 +44,8 @@ jobs:
           nvim --version | head -n 1
 
       - name: Run bats tests
+        env:
+          SEI_REQUIRE_NVIM: "1"
         run: BATS_FILE_EXTENSION=sh ./test/bats/bin/bats test/
 
   # Skill scripts ship to other users and must run on the Bash 3.2.57 that

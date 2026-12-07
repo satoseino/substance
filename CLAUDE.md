@@ -225,8 +225,8 @@ Conventions:
   - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
   - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
   - `nvim_rex.sh`: the Rex handlers in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from
-    `test/nvim/rex_cases.lua` (one `#@test` per case). Skips without Neovim 0.12+; CI installs Neovim in `bats-test`
-    only.
+    `test/nvim/rex_cases.lua` (one `#@test` per case). Skips without Neovim 0.12+, or fails instead when
+    `SEI_REQUIRE_NVIM=1`. CI installs Neovim and sets `SEI_REQUIRE_NVIM=1` in `bats-test` only.
   - `nvim_claudecode_osc_check.sh`: `bin/nvim-claudecode-osc-check`, against a fake checkout and lock file.
 - Mark each test with the inline marker: `name() { #@test`.
 - Every test file runs `load "test_helper/common"`, and its `setup()` calls `common_setup` first (points `TMPDIR` at the

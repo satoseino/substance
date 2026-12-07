@@ -22,14 +22,25 @@ setup() {
   export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
   mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
 
+  # nvim_ui_send is 0.12+. stderr stays out of the comparison, so a warning does not count as
+  # "not 0.12+", but is reported if the probe goes wrong.
+  local reason="" has_012 probe_err="$BATS_TEST_TMPDIR/nvim-probe.err"
   if ! command -v nvim >/dev/null; then
-    skip "nvim is not on PATH"
+    reason="nvim is not on PATH"
+  elif ! has_012=$(nvim --clean -l <(echo 'io.write(vim.fn.has("nvim-0.12"))') 2>"$probe_err"); then
+    reason="the Neovim version probe failed: $(<"$probe_err")"
+  elif [[ $has_012 != 1 ]]; then
+    local err
+    err=$(<"$probe_err")
+    reason="needs Neovim 0.12+ (probe printed ${has_012@Q}, stderr ${err@Q})"
   fi
-  # nvim_ui_send is 0.12+.
-  local has_012
-  has_012=$(nvim --clean -l <(echo 'io.write(vim.fn.has("nvim-0.12"))') 2>&1) || true
-  if [[ $has_012 != 1 ]]; then
-    skip "needs Neovim 0.12+"
+  if [[ -n $reason ]]; then
+    # CI's bats-test job installs Neovim to catch releases that break the Rex handlers, so a
+    # skip there would silently turn that check off.
+    if [[ ${SEI_REQUIRE_NVIM:-} == 1 ]]; then
+      fail "SEI_REQUIRE_NVIM=1, but $reason"
+    fi
+    skip "$reason"
   fi
 }
 
