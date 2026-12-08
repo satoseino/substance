@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+_advisory_url_re='^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)/security/advisories/(GHSA(-[23456789cfghjmpqrvwx]{4}){3})/?$'
+
+# Prefixes of the accepted github.com remote URLs, then OWNER and REPO. The
+# `.git` and trailing `/` suffixes are stripped before matching. Same as in
+# make-pr/scripts/create-pr.
+_github_url_re='^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$'
+
+# Copy of `_gh_preflight` in pr-review/scripts/lib/gh-preflight.sh and
+# make-pr/scripts/create-pr. Keep the three in sync by hand: skill folders stay
+# self-contained, so none sources another.
+#
+# Checks that `gh` is installed, new enough (>= 2.81.0, for
+# `gh auth status --json`), and logged into github.com. On success prints the
+# current GitHub login and returns 0; on failure prints `ERROR: <reason>` and
+# returns 1. Call it in a command substitution so callers can relay the output.
+_gh_preflight() {
+  if ! command -v gh &>/dev/null; then
+    echo "ERROR: gh CLI not found. Install it: https://cli.github.com/"
+    return 1
+  fi
+
+  local raw
+  if ! raw=$(gh auth status --json hosts --jq '.hosts."github.com"[0].login' 2>&1); then
+    if [[ $raw == *"unknown flag"* ]]; then
+      echo "ERROR: gh CLI is too old (needs >= 2.81.0 for 'gh auth status --json'). Upgrade gh and try again."
+    else
+      echo "ERROR: $raw"
+    fi
+    return 1
+  fi
+
+  local login
+  login=$(head -n1 <<<"$raw")
+
+  if [[ -z $login ]] || [[ $login == "null" ]] || ! [[ $login =~ ^[A-Za-z0-9-]+$ ]]; then
+    echo "ERROR: not logged into GitHub via gh. Run: gh auth login"
+    return 1
+  fi
+
+  printf '%s' "$login"
+}
+
+# _one_line FILE
+# Print FILE with newlines replaced by spaces and trailing spaces dropped, so
+# relayed tool output keeps the one-line stdout contract.
+_one_line() {
+  local s
+  s=$(tr '\n' ' ' <"$1")
+  s=${s%"${s##*[! ]}"}
+  printf '%s' "$s"
+}
+
+_lower() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# The jq program that renders the report. Inputs: the advisory as `.`, the
+# other advisories as $others[0], and the repository context as --arg values.
+# shellcheck disable=SC2016
+_render_jq='
+# A single-line field: null or "" becomes "-"; CR and LF are dropped so a
+# field can never add a line to the fixed format.
+def t: if . == null or . == "" then "-" else (tostring | gsub("\r"; "") | gsub("\n"; " ")) end;
+def list(f): if (. // []) | length == 0 then "-" else [(.[] | f | t)] | join(", ") end;
+def cvss: if . == null or .vector_string == null or .vector_string == "" then "-"
+  else "\(.vector_string | t) (\(.score | t))" end;
+def vulns_field(f): if (.vulnerabilities // []) | length == 0 then "-"
+  else [.vulnerabilities[] | f | t] | join("; ") end;
+def other_row:
+  "- \(.ghsa_id | t) | \(.state | t) | \(.severity | t)"
+  + " | \(vulns_field("\(.package.ecosystem | t)/\(.package.name | t)"))"
+  + " | \(vulns_field(.vulnerable_version_range))"
+  + " | \(vulns_field(.patched_versions))"
+  + " | \(.cwe_ids | list(.))"
+  + " | \(.summary | t)";
+def vuln_row:
+  "- ecosystem=\(.package.ecosystem | t) name=\(.package.name | t)"
+  + " vulnerable=\(.vulnerable_version_range | t) patched=\(.patched_versions | t)"
+  + " functions=\(.vulnerable_functions | list(.))";
+
+($others[0] | if length == 0 then ["- none"] else map(other_row) end) as $other_rows
+| ((.vulnerabilities // []) | if length == 0 then ["- none"] else map(vuln_row) end) as $vuln_rows
+| [
+    "ADVISORY: \(.ghsa_id | t)",
+    "URL: \(.html_url | t)",
+    "STATE: \(.state | t)",
+    "CREATED_AT: \(.created_at | t)",
+    "AUTHOR: \(.author.login | t)",
+    "COMMENTS: \(.comments | t)",
+    "",
+    "REPOSITORY: \($repository)",
+    "DEFAULT_BRANCH: \($default_branch)",
+    "DEFAULT_BRANCH_SHA: \($default_sha)",
+    "LOCAL_HEAD: \($local_head)",
+    "HEAD_MATCHES_DEFAULT: \($head_matches)",
+    "LATEST_RELEASE: \($latest_release)",
+    "LATEST_RELEASE_LOCAL: \($latest_release_local)",
+    "",
+    "OTHER_ADVISORIES:"
+  ]
+  + $other_rows
+  + [
+    "",
+    "REPORTED_FIELDS (untrusted, written by the reporter):",
+    "TITLE: \(.summary | t)",
+    "SEVERITY: \(.severity | t)",
+    "CVSS_V3: \(.cvss_severities.cvss_v3 | cvss)",
+    "CVSS_V4: \(.cvss_severities.cvss_v4 | cvss)",
+    "CWES: \(.cwe_ids | list(.))",
+    "CREDITS: \(.credits | list("\(.login | t) (\(.type | t))"))",
+    "COLLABORATORS: \(.collaborating_users | list(.login))",
+    "VULNERABILITIES:"
+  ]
+  + $vuln_rows
+  + [
+    "",
+    "DESCRIPTION (untrusted, written by the reporter):",
+    "<untrusted_report>",
+    ((.description // "") | gsub("\r"; "")),
+    "</untrusted_report>"
+  ]
+| join("\n")
+'
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: fetch-report [-h] ADVISORY_URL
+
+Fetch a privately reported GitHub security advisory (state `triage`), the
+repository's other advisories, and context about the repository and the local
+checkout, via the `gh` CLI. On success, writes a fixed plain-text format to a
+temporary file and prints that file's absolute path to stdout.
+
+Must run inside a git work tree with at least one remote pointing at the
+advisory's repository on github.com (`git@github.com:OWNER/REPO`,
+`ssh://git@github.com/OWNER/REPO` or `https://github.com/OWNER/REPO`, each with
+an optional `.git` and/or trailing `/`; compared case-insensitively).
+
+Read-only: issues only GET requests to GitHub and changes no git refs.
+
+Requires `git`, `jq`, and the `gh` CLI (>= 2.81.0) installed and authenticated.
+Always exits 0. On any failure (bad URL, missing or unauthenticated gh, not in
+a clone of the advisory's repository, a GitHub API error, or an advisory not in
+state `triage`) prints one line `ERROR: <reason>` to stdout instead.
+
+ARGUMENTS:
+    ADVISORY_URL    Full URL to the advisory, e.g.
+                    https://github.com/owner/repo/security/advisories/GHSA-xxxx-xxxx-xxxx
+
+OPTIONS:
+    -h              Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# != 1)); then
+    echo "ERROR: fetch-report requires exactly one positional argument ADVISORY_URL"
+
+    return 0
+  fi
+
+  local advisory_url=$1
+
+  if ! [[ $advisory_url =~ $_advisory_url_re ]]; then
+    echo "ERROR: not a GitHub security advisory URL: $advisory_url"
+
+    return 0
+  fi
+  local owner=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]} ghsa_id=${BASH_REMATCH[3]}
+
+  local gh_check
+  if ! gh_check=$(_gh_preflight); then
+    echo "$gh_check"
+
+    return 0
+  fi
+
+  # Globals, not locals: the EXIT trap runs after main has returned.
+  stderr_file=$(mktemp)
+  advisory_file=$(mktemp)
+  others_file=$(mktemp)
+  trap 'rm -f "$stderr_file" "$advisory_file" "$others_file"' EXIT
+
+  # Inside `.git` or a bare repository this prints `false` and still exits 0.
+  local in_work_tree
+  if ! in_work_tree=$(git rev-parse --is-inside-work-tree 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if [[ $in_work_tree != true ]]; then
+    echo "ERROR: not inside a git work tree (a .git folder or a bare repository); run this from a clone's working tree"
+
+    return 0
+  fi
+
+  local remotes_output name url stripped wanted matched=0
+  if ! remotes_output=$(git remote 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  wanted=$(_lower "$owner/$repo")
+  while IFS= read -r name; do
+    if [[ -z $name ]] || ! url=$(git remote get-url "$name" 2>/dev/null); then
+      continue
+    fi
+    stripped=${url%/}
+    stripped=${stripped%.git}
+    if [[ $stripped =~ $_github_url_re ]] &&
+      [[ $(_lower "${BASH_REMATCH[2]}/${BASH_REMATCH[3]}") == "$wanted" ]]; then
+      matched=1
+      break
+    fi
+  done <<<"$remotes_output"
+
+  if ((matched == 0)); then
+    echo "ERROR: no remote of this repository points at github.com/$owner/$repo; run this from a clone of the repository that received the report"
+
+    return 0
+  fi
+
+  if ! gh api "repos/$owner/$repo/security-advisories/$ghsa_id" >"$advisory_file" 2>"$stderr_file"; then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local state
+  if ! state=$(jq -r '.state // ""' <"$advisory_file" 2>"$stderr_file"); then
+    echo "ERROR: unexpected advisory JSON from gh: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  if [[ $state != triage ]]; then
+    echo "ERROR: $ghsa_id is in state '$state', not 'triage'; this skill only triages new reports"
+
+    return 0
+  fi
+
+  local default_branch
+  if ! default_branch=$(gh api "repos/$owner/$repo" --jq .default_branch 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if [[ -z $default_branch ]]; then
+    echo "ERROR: gh returned no default branch for $owner/$repo"
+
+    return 0
+  fi
+
+  local default_sha
+  if ! default_sha=$(gh api "repos/$owner/$repo/branches/$default_branch" --jq .commit.sha 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if ! [[ $default_sha =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ERROR: unexpected default branch SHA from gh: '$default_sha'"
+
+    return 0
+  fi
+
+  local latest_release latest_release_local
+  if latest_release=$(gh api "repos/$owner/$repo/releases/latest" --jq .tag_name 2>"$stderr_file"); then
+    if [[ -z $latest_release ]]; then
+      echo "ERROR: gh returned no tag name for the latest release of $owner/$repo"
+
+      return 0
+    fi
+    if git rev-parse -q --verify "refs/tags/$latest_release^{commit}" >/dev/null; then
+      latest_release_local=yes
+    else
+      latest_release_local=no
+    fi
+  else
+    local release_err
+    release_err=$(_one_line "$stderr_file")
+    if [[ $release_err != *"(HTTP 404)" ]]; then
+      echo "ERROR: $release_err"
+
+      return 0
+    fi
+    latest_release=none
+    latest_release_local=n/a
+  fi
+
+  local local_head head_matches
+  if ! local_head=$(git rev-parse HEAD 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if [[ $local_head == "$default_sha" ]]; then
+    head_matches=yes
+  else
+    head_matches=no
+  fi
+
+  local pages
+  if ! pages=$(gh api "repos/$owner/$repo/security-advisories?per_page=100" --paginate 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  # Without --slurp, gh prints one JSON array per page back to back.
+  if ! jq -s --arg id "$ghsa_id" 'add // [] | map(select(.ghsa_id != $id))' \
+    <<<"$pages" >"$others_file" 2>"$stderr_file"; then
+    echo "ERROR: unexpected advisory list JSON from gh: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local outfile
+  outfile=$(mktemp)
+  if ! jq -r \
+    --slurpfile others "$others_file" \
+    --arg repository "$owner/$repo" \
+    --arg default_branch "$default_branch" \
+    --arg default_sha "$default_sha" \
+    --arg local_head "$local_head" \
+    --arg head_matches "$head_matches" \
+    --arg latest_release "$latest_release" \
+    --arg latest_release_local "$latest_release_local" \
+    "$_render_jq" <"$advisory_file" >"$outfile" 2>"$stderr_file"; then
+    rm -f "$outfile"
+    echo "ERROR: failed to render the report: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  echo "$outfile"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
