@@ -187,8 +187,15 @@ EOF
   others_file=$(mktemp)
   trap 'rm -f "$stderr_file" "$advisory_file" "$others_file"' EXIT
 
-  if ! git rev-parse --is-inside-work-tree >/dev/null 2>"$stderr_file"; then
+  # Inside `.git` or a bare repository this prints `false` and still exits 0.
+  local in_work_tree
+  if ! in_work_tree=$(git rev-parse --is-inside-work-tree 2>"$stderr_file"); then
     echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if [[ $in_work_tree != true ]]; then
+    echo "ERROR: not inside a git work tree (a .git folder or a bare repository); run this from a clone's working tree"
 
     return 0
   fi

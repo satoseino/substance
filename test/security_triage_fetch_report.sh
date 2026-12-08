@@ -120,6 +120,29 @@ outside_work_tree() { #@test
   no_api_calls
 }
 
+inside_git_dir() { #@test
+  respond_all
+  cd .git || return 1
+
+  run --separate-stderr "$SCRIPT" "$URL"
+
+  assert_success
+  assert_output 'ERROR: not inside a git work tree (a .git folder or a bare repository); run this from a clone'"'"'s working tree'
+  no_api_calls
+}
+
+bare_repository() { #@test
+  respond_all
+  git clone -q --bare . "$BATS_TEST_TMPDIR/bare.git"
+  cd "$BATS_TEST_TMPDIR/bare.git" || return 1
+
+  run --separate-stderr "$SCRIPT" "$URL"
+
+  assert_success
+  assert_output --partial 'ERROR: not inside a git work tree'
+  no_api_calls
+}
+
 remote_mismatch() { #@test
   respond_all
   git remote set-url origin https://github.com/o/other.git
