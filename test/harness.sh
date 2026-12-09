@@ -144,3 +144,46 @@ fake_gh_serves_repo_view_and_pr_create() { #@test
   run cat "$FAKE_GH_DIR/calls.log"
   assert_line 'pr create --repo o/r --base main --head feature --title=T --body=B'
 }
+
+fake_gh_keys_api_calls_by_method() { #@test
+  use_fake_gh
+  fake_gh_respond api_repos_o_r_x '"get"'
+  fake_gh_respond api_POST_repos_o_r_x '"post"'
+
+  run gh api repos/o/r/x
+  assert_success
+  assert_output '"get"'
+
+  run gh api repos/o/r/x --method POST
+  assert_success
+  assert_output '"post"'
+
+  run gh api repos/o/r/x --method GET
+  assert_success
+  assert_output '"get"'
+}
+
+fake_gh_method_flag_forms_match() { #@test
+  use_fake_gh
+  fake_gh_respond api_PATCH_repos_o_r_x '"patch"'
+
+  run gh api repos/o/r/x -X PATCH
+  assert_success
+  assert_output '"patch"'
+
+  run gh api repos/o/r/x --method PATCH
+  assert_success
+  assert_output '"patch"'
+}
+
+fake_gh_saves_input_body() { #@test
+  use_fake_gh
+  fake_gh_respond api_POST_repos_o_r_x '{}'
+  printf '{"a":"b c"}\n' >"$BATS_TEST_TMPDIR/body.json"
+
+  run gh api repos/o/r/x --method POST --input "$BATS_TEST_TMPDIR/body.json"
+
+  assert_success
+  run cat "$FAKE_GH_DIR/api_POST_repos_o_r_x.input"
+  assert_output '{"a":"b c"}'
+}

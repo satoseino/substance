@@ -2,12 +2,19 @@
 #
 # Stand-in for `gh` in tests. Responses are registered per key in
 # $FAKE_GH_DIR as <key>.stdout, <key>.exit and <key>.stderr.
+#
+# An `api` call is keyed `api_<path>`, with `/` in the path (its second
+# argument) replaced by `_`. With `--method M` or `-X M` anywhere in its
+# arguments and M other than GET, the key is `api_<M>_<path>` instead. With
+# `--input F`, F's contents are saved to $FAKE_GH_DIR/<key>.input before the
+# response, so tests can check the exact request body.
 
 set -eu -o pipefail
 
 main() {
-  local line key jq_expr="" has_jq=0 code
+  local line key jq_expr="" has_jq=0 code method="" input=""
   local -a args=("$@")
+  local i
 
   printf -v line '%q ' "$@"
   echo "${line% }" >>"$FAKE_GH_DIR/calls.log"
@@ -21,7 +28,25 @@ main() {
   elif (($# >= 2)) && [[ $1 == pr && $2 == create ]]; then
     key=pr-create
   elif (($# >= 2)) && [[ $1 == api ]]; then
-    key="api_${2//\//_}"
+    for ((i = 2; i < ${#args[@]}; i++)); do
+      if [[ ${args[i]} == --method || ${args[i]} == -X ]] && ((i + 1 < ${#args[@]})); then
+        method=${args[i + 1]}
+      elif [[ ${args[i]} == --input ]] && ((i + 1 < ${#args[@]})); then
+        input=${args[i + 1]}
+      fi
+    done
+    if [[ -n $method && $method != GET ]]; then
+      key="api_${method}_${2//\//_}"
+    else
+      key="api_${2//\//_}"
+    fi
+    if [[ -n $input ]]; then
+      if [[ $input == - ]]; then
+        cat >"$FAKE_GH_DIR/$key.input"
+      else
+        cat "$input" >"$FAKE_GH_DIR/$key.input"
+      fi
+    fi
   else
     key=""
   fi
@@ -31,7 +56,6 @@ main() {
     exit 1
   fi
 
-  local i
   for ((i = 0; i < ${#args[@]}; i++)); do
     if [[ ${args[i]} == --jq ]] && ((i + 1 < ${#args[@]})); then
       has_jq=1
