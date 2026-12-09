@@ -223,7 +223,9 @@ consumption by an LLM:
 
 FAIL means a problem with the input files or a validation error from GitHub
 (HTTP 422); ERROR means a problem with the environment, gh, or GitHub's
-response. Always exits 0. After CREATED, both input files are deleted and the
+response. An ERROR from the request itself, or from its response, can follow
+an advisory GitHub did create, so check the repository's advisories before
+retrying. Always exits 0. After CREATED, both input files are deleted and the
 folder is removed if it is then empty; in every other case they are kept, so
 a retry can reuse them.
 
@@ -321,7 +323,8 @@ EOF
     if [[ $post_err == *"(HTTP 422)"* ]]; then
       _fail "GitHub rejected the advisory: $post_err"
     else
-      echo "ERROR: $post_err"
+      # A timeout or 5xx can come after GitHub created the advisory.
+      echo "ERROR: $post_err; the advisory may have been created anyway; check the repository's advisories before retrying"
     fi
 
     return 0

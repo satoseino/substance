@@ -174,3 +174,7 @@ exception to the single run.
 - On anything else (a `FAIL` from GitHub, an `ERROR:`, or empty stdout): relay the output verbatim (with any stderr
   when stdout is empty), and give the input folder's path. The script keeps the files on failure, so a retry in the
   same session can reuse them.
+- When the `ERROR:` says to check the repository's advisories before retrying, or stdout is empty, also tell the user
+  that the draft may already exist. A timeout, a server error or an unexpected response can follow an advisory GitHub
+  did create. The user should check the repository's draft advisories before asking for a retry; otherwise a retry
+  may create a duplicate.

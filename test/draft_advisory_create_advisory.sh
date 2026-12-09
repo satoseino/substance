@@ -313,7 +313,7 @@ github_other_failure() { #@test
   run_script "$INPUT"
 
   assert_success
-  assert_output 'ERROR: gh: Forbidden (HTTP 403)'
+  assert_output "ERROR: gh: Forbidden (HTTP 403); the advisory may have been created anyway; check the repository's advisories before retrying"
   assert_inputs_kept
 }
 
