@@ -1,0 +1,346 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+_lib_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/lib"
+source "$_lib_dir/gh-preflight.sh"
+source "$_lib_dir/github-repo.sh"
+
+_section_heading_re='^### (Summary|Details|Proof of concept|Impact)[[:space:]]*$'
+_non_space_re='[^[:space:]]'
+_max_description_bytes=65535
+# The backticks are literal Markdown.
+# shellcheck disable=SC2016
+_heading_note='only lines exactly `### Summary`, `### Details`, `### Proof of concept` and `### Impact` count as section headings (`## Summary`-style headings do not)'
+
+# Validates fields.json, read with --slurp. Prints `OK`, or the first problem
+# found.
+# shellcheck disable=SC2016
+_fields_jq='
+def allowed: ["title", "cvss_vector_string", "severity", "cwe_ids", "vulnerabilities", "credits"];
+def vuln_allowed: ["package", "vulnerable_version_range", "patched_versions", "vulnerable_functions"];
+def ecosystems: ["rubygems", "npm", "pip", "maven", "nuget", "composer", "go", "rust", "erlang", "actions", "pub", "other", "swift"];
+def credit_types: ["analyst", "finder", "reporter", "coordinator", "remediation_developer", "remediation_reviewer",
+  "remediation_verifier", "tool", "sponsor", "other"];
+def is_str: type == "string";
+def non_blank: is_str and test("\\S");
+def one_of($list): . as $v | $list | any(. == $v);
+def unknown_keys($allowed; $where):
+  keys_unsorted[] | select(one_of($allowed) | not)
+  | "unknown key `\($where)\(.)`; allowed keys are \($allowed | join(", "))";
+
+def vuln_errors($i):
+  "vulnerabilities[\($i)]" as $p
+  | if type != "object" then "`\($p)` must be an object"
+    else
+      unknown_keys(vuln_allowed; "\($p).")
+      , (if (.package | type) != "object" then "`\($p).package` must be an object"
+         else
+           (.package | unknown_keys(["ecosystem", "name"]; "\($p).package."))
+           , (if .package.ecosystem | is_str and one_of(ecosystems)
+              then empty
+              else "`\($p).package.ecosystem` must be one of \(ecosystems | join(" "))" end)
+           , (if .package.name | non_blank then empty
+              else "`\($p).package.name` must be a non-empty string" end)
+         end)
+      , (if .vulnerable_version_range == null or (.vulnerable_version_range | is_str) then empty
+         else "`\($p).vulnerable_version_range` must be a string or null" end)
+      , (if .patched_versions == null or (.patched_versions | is_str) then empty
+         else "`\($p).patched_versions` must be a string or null" end)
+      , (if has("vulnerable_functions") | not then empty
+         elif (.vulnerable_functions | type) == "array" and all(.vulnerable_functions[]; is_str) then empty
+         else "`\($p).vulnerable_functions` must be an array of strings" end)
+    end;
+
+def credit_errors($i):
+  "credits[\($i)]" as $p
+  | if type != "object" then "`\($p)` must be an object"
+    else
+      unknown_keys(["login", "type"]; "\($p).")
+      , (if (.login | is_str) and (.login | test("^[A-Za-z0-9-]+$")) then empty
+         else "`\($p).login` must be a GitHub login (letters, digits and hyphens)" end)
+      , (if .type | is_str and one_of(credit_types) then empty
+         else "`\($p).type` must be one of \(credit_types | join(" "))" end)
+    end;
+
+def errors:
+  unknown_keys(allowed; "")
+  , (if has("title") | not then "`title` is required"
+     elif .title | non_blank | not then "`title` must be a non-empty string"
+     elif .title | test("[\r\n]") then "`title` must be a single line"
+     elif (.title | length) > 1024 then "`title` must be at most 1024 characters"
+     else empty end)
+  , (if .cvss_vector_string == null then empty
+     elif (.cvss_vector_string | is_str) and (.cvss_vector_string | test("^CVSS:(3\\.0|3\\.1|4\\.0)/")) then empty
+     else "`cvss_vector_string` must be a string starting with CVSS:3.0/, CVSS:3.1/ or CVSS:4.0/, or null" end)
+  , (if .severity == null then empty
+     elif .severity | is_str and one_of(["critical", "high", "medium", "low"]) then empty
+     else "`severity` must be critical, high, medium or low, or null" end)
+  , (if (.cvss_vector_string == null) == (.severity == null)
+     then "exactly one of `cvss_vector_string` and `severity` must be non-null" else empty end)
+  , (if has("cwe_ids") | not then "`cwe_ids` is required (it may be empty)"
+     elif (.cwe_ids | type) != "array" then "`cwe_ids` must be an array"
+     else .cwe_ids | to_entries[]
+       | select((.value | is_str and test("^CWE-[0-9]+$")) | not)
+       | "`cwe_ids[\(.key)]` must look like CWE-<digits>" end)
+  , (if has("vulnerabilities") | not then "`vulnerabilities` is required"
+     elif (.vulnerabilities | type) != "array" then "`vulnerabilities` must be an array"
+     elif (.vulnerabilities | length) == 0 then "`vulnerabilities` must not be empty"
+     else .vulnerabilities | to_entries[] | .key as $i | .value | vuln_errors($i) end)
+  , (if has("credits") | not then empty
+     elif (.credits | type) != "array" then "`credits` must be an array"
+     else .credits | to_entries[] | .key as $i | .value | credit_errors($i) end);
+
+if length != 1 then "fields.json must hold exactly one JSON value"
+elif (.[0] | type) != "object" then "fields.json must hold a JSON object"
+else [.[0] | errors][0] // "OK" end
+'
+
+# Builds the request body from fields.json ($f) and the normalized
+# description ($d).
+# shellcheck disable=SC2016
+_body_jq='
+$f[0]
+| del(.title)
+| . + {summary: $f[0].title, description: $d}
+| if .severity == null then del(.severity) else del(.cvss_vector_string) end
+'
+
+# _fail MESSAGE: print the FAIL line.
+_fail() {
+  echo "DRAFT-ADVISORY: FAIL — $1"
+}
+
+# _heading_index NAME: print the position of a section heading (0-3).
+_heading_index() {
+  case $1 in
+  Summary) echo 0 ;;
+  Details) echo 1 ;;
+  "Proof of concept") echo 2 ;;
+  Impact) echo 3 ;;
+  esac
+}
+
+# _check_description FILE
+# Checks the normalized description FILE. Prints nothing when it is valid, or
+# the problem.
+_check_description() {
+  local file=$1
+  local -a names=("Summary" "Details" "Proof of concept" "Impact")
+  local -a counts=(0 0 0 0)
+  local -a filled=(0 0 0 0)
+  local seq="" line name idx current=-1 text_before=0 i
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ $_section_heading_re ]]; then
+      name=${BASH_REMATCH[1]}
+      idx=$(_heading_index "$name")
+      counts[idx]=$((counts[idx] + 1))
+      seq="$seq$idx"
+      current=$idx
+    elif [[ $line =~ $_non_space_re ]]; then
+      if ((current < 0)); then
+        text_before=1
+      else
+        filled[current]=1
+      fi
+    fi
+  done <"$file"
+
+  for ((i = 0; i < 4; i++)); do
+    if ((counts[i] == 0)); then
+      echo "description.md is missing the \`### ${names[i]}\` heading; $_heading_note"
+      return 0
+    fi
+  done
+  for ((i = 0; i < 4; i++)); do
+    if ((counts[i] > 1)); then
+      echo "description.md has the \`### ${names[i]}\` heading more than once; $_heading_note"
+      return 0
+    fi
+  done
+  if [[ $seq != 0123 ]]; then
+    for ((i = 0; i < 4; i++)); do
+      if [[ ${seq:i:1} != "$i" ]]; then
+        echo "description.md has the \`### ${names[i]}\` heading out of order; the sections must be Summary, Details, Proof of concept and Impact, in that order; $_heading_note"
+        return 0
+      fi
+    done
+  fi
+
+  if ((text_before)); then
+    echo "description.md has text before \`### Summary\`; only blank lines may come before it"
+    return 0
+  fi
+
+  for ((i = 0; i < 4; i++)); do
+    if ((filled[i] == 0)); then
+      echo "the \`### ${names[i]}\` section of description.md is empty"
+      return 0
+    fi
+  done
+
+  local bytes
+  bytes=$(wc -c <"$file" | tr -d '[:space:]')
+  if ((bytes > _max_description_bytes)); then
+    echo "description.md is $bytes bytes after trimming trailing whitespace; the limit is $_max_description_bytes"
+    return 0
+  fi
+}
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: create-advisory [-h] <input_dir>
+
+Validate a security advisory written as two files in <input_dir>, then create
+it as a new draft advisory on the github.com repository of the current
+directory with `gh api --method POST repos/OWNER/REPO/security-advisories`.
+
+<input_dir>/description.md holds the advisory text: exactly one each of the
+`### Summary`, `### Details`, `### Proof of concept` and `### Impact` headings,
+in that order, each followed by at least one non-blank line, with only blank
+lines before `### Summary`. Other `###` sub-headings are allowed. At most 65535
+bytes once CRLF line endings are converted and trailing whitespace is trimmed.
+
+<input_dir>/fields.json holds one JSON object with exactly these keys: `title`
+(required), `cvss_vector_string` or `severity` (exactly one non-null),
+`cwe_ids` (required, may be empty), `vulnerabilities` (required, non-empty)
+and `credits` (optional).
+
+The repository must be the only remote of the current git work tree, on
+github.com. Requires `git`, `jq`, and the `gh` CLI (>= 2.81.0) installed and
+authenticated.
+
+Except with `-h`, prints exactly one of the following lines to stdout for
+consumption by an LLM:
+
+    DRAFT-ADVISORY: CREATED <html_url>
+
+    DRAFT-ADVISORY: FAIL — <details>
+
+    ERROR: <reason>
+
+FAIL means a problem with the input files or a validation error from GitHub
+(HTTP 422); ERROR means a problem with the environment, gh, or GitHub's
+response. Always exits 0. After CREATED, both input files are deleted and the
+folder is removed if it is then empty; in every other case they are kept, so
+a retry can reuse them.
+
+ARGUMENTS:
+    input_dir      Folder holding description.md and fields.json
+
+OPTIONS:
+    -h             Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# != 1)); then
+    echo "ERROR: create-advisory takes exactly one positional argument: <input_dir>"
+
+    return 0
+  fi
+
+  local input_dir=$1
+  if ! [[ -d $input_dir && -r $input_dir ]]; then
+    _fail "$input_dir is not a readable folder"
+
+    return 0
+  fi
+
+  local description_file="$input_dir/description.md" fields_file="$input_dir/fields.json" f
+  for f in "$description_file" "$fields_file"; do
+    if ! [[ -f $f && -r $f ]]; then
+      _fail "$f is not a readable regular file"
+
+      return 0
+    fi
+  done
+
+  # Globals, not locals: the EXIT trap runs after main has returned.
+  stderr_file=$(mktemp)
+  normalized_file=$(mktemp)
+  body_file=$(mktemp)
+  response_file=$(mktemp)
+  trap 'rm -f "$stderr_file" "$normalized_file" "$body_file" "$response_file"' EXIT
+
+  # CRLF to LF, then trim trailing whitespace: the exact text that is checked
+  # and sent.
+  if ! jq -Rrsj 'gsub("\r\n"; "\n") | sub("\\s+\\z"; "")' <"$description_file" >"$normalized_file" 2>"$stderr_file"; then
+    _fail "could not read description.md: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local problem
+  problem=$(_check_description "$normalized_file")
+  if [[ -n $problem ]]; then
+    _fail "$problem"
+
+    return 0
+  fi
+
+  if ! problem=$(jq -rs "$_fields_jq" <"$fields_file" 2>"$stderr_file"); then
+    _fail "fields.json is not valid JSON: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if [[ $problem != OK ]]; then
+    _fail "fields.json: $problem"
+
+    return 0
+  fi
+
+  local gh_check
+  if ! gh_check=$(_gh_preflight); then
+    echo "$gh_check"
+
+    return 0
+  fi
+
+  local resolved
+  if ! resolved=$(_resolve_github_repo); then
+    echo "$resolved"
+
+    return 0
+  fi
+  local repo=${resolved%% *}
+
+  if ! jq -n --rawfile d "$normalized_file" --slurpfile f "$fields_file" "$_body_jq" >"$body_file" 2>"$stderr_file"; then
+    echo "ERROR: failed to build the request body: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  if ! gh api "repos/$repo/security-advisories" --method POST --input "$body_file" \
+    </dev/null >"$response_file" 2>"$stderr_file"; then
+    local post_err
+    post_err=$(_one_line "$stderr_file")
+    if [[ $post_err == *"(HTTP 422)"* ]]; then
+      _fail "GitHub rejected the advisory: $post_err"
+    else
+      echo "ERROR: $post_err"
+    fi
+
+    return 0
+  fi
+
+  local html_url state
+  html_url=$(jq -r '.html_url // "" | strings' <"$response_file" 2>/dev/null) || html_url=""
+  state=$(jq -r '.state // "" | strings' <"$response_file" 2>/dev/null) || state=""
+  if ! [[ $html_url == "https://github.com/$repo/security/advisories/GHSA-"* && $state == draft ]]; then
+    echo "ERROR: unexpected response from GitHub (html_url '$html_url', state '$state'); check the repository's advisories before retrying"
+
+    return 0
+  fi
+
+  rm -f "$description_file" "$fields_file" 2>/dev/null || true
+  rmdir "$input_dir" 2>/dev/null || true
+  echo "DRAFT-ADVISORY: CREATED $html_url"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

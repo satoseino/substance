@@ -1,7 +1,8 @@
 # Shared `gh` pre-flight check for the pr-review scripts. Sourced, not
 # executed. Every script must call `_gh_preflight` before its first `gh` call.
-# make-pr/scripts/create-pr and security-triage/scripts/fetch-report hold copies
-# of `_gh_preflight`; keep the three in sync.
+# make-pr/scripts/create-pr, security-triage/scripts/fetch-report and
+# draft-advisory/scripts/lib/gh-preflight.sh hold copies of `_gh_preflight`;
+# keep the four in sync.
 # The copy is deliberate: skill folders stay self-contained.
 
 # Checks that `gh` is installed, new enough (>= 2.81.0, for

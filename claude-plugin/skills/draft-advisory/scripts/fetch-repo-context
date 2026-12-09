@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+_lib_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/lib"
+source "$_lib_dir/gh-preflight.sh"
+source "$_lib_dir/github-repo.sh"
+
+# Renders the ADVISORIES rows from the combined advisory list.
+# shellcheck disable=SC2016
+_rows_jq='
+# A single-line field: null or "" becomes "-"; CR and LF are dropped so a
+# field can never add a line to the fixed format.
+def t: if . == null or . == "" then "-" else (tostring | gsub("\r"; "") | gsub("\n"; " ")) end;
+def list(f): if (. // []) | length == 0 then "-" else [(.[] | f | t)] | join(", ") end;
+def vulns_field(f): if (.vulnerabilities // []) | length == 0 then "-"
+  else [.vulnerabilities[] | f | t] | join("; ") end;
+def row:
+  "- \(.ghsa_id | t) | \(.state | t) | \(.severity | t)"
+  + " | \(.cvss_severities.cvss_v3.vector_string | t)"
+  + " | \(vulns_field("\(.package.ecosystem | t)/\(.package.name | t)"))"
+  + " | \(vulns_field(.vulnerable_version_range))"
+  + " | \(vulns_field(.patched_versions))"
+  + " | \(.cwe_ids | list(.))"
+  + " | \(.credits | list("\(.login | t):\(.type | t)"))"
+  + " | \(.summary | t)";
+
+if length == 0 then "- none" else (map(row) | join("\n")) end
+'
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: fetch-repo-context [-h]
+
+Collect the context needed to draft a new security advisory for the github.com
+repository of the current directory: the default branch and its tip, the local
+HEAD, the latest release and whether its tag is local, and every advisory in
+the repository. Writes a fixed plain-text format to a temporary file and
+prints that file's absolute path to stdout.
+
+Must run inside a git work tree with exactly one remote, pointing at a
+github.com repository (`git@github.com:OWNER/REPO`,
+`ssh://git@github.com/OWNER/REPO` or `https://github.com/OWNER/REPO`, each with
+an optional `.git` and/or trailing `/`).
+
+Read-only: issues only GET requests to GitHub and changes no git refs.
+
+Requires `git`, `jq`, and the `gh` CLI (>= 2.81.0) installed and authenticated.
+Always exits 0. On any failure prints one line `ERROR: <reason>` to stdout
+instead of a path.
+
+OPTIONS:
+    -h              Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# != 0)); then
+    echo "ERROR: fetch-repo-context takes no arguments"
+
+    return 0
+  fi
+
+  local gh_check
+  if ! gh_check=$(_gh_preflight); then
+    echo "$gh_check"
+
+    return 0
+  fi
+
+  local resolved
+  if ! resolved=$(_resolve_github_repo); then
+    echo "$resolved"
+
+    return 0
+  fi
+  local repo=${resolved%% *} default_branch=${resolved#* }
+
+  # A global, not a local: the EXIT trap runs after main has returned.
+  stderr_file=$(mktemp)
+  trap 'rm -f "$stderr_file"' EXIT
+
+  local default_sha
+  if ! default_sha=$(gh api "repos/$repo/branches/$default_branch" --jq .commit.sha 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if ! [[ $default_sha =~ ^[0-9a-f]{40}$ ]]; then
+    echo "ERROR: unexpected default branch SHA from gh: '$default_sha'"
+
+    return 0
+  fi
+
+  local latest_release latest_release_local
+  if latest_release=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>"$stderr_file"); then
+    latest_release=${latest_release//$'\r'/}
+    if [[ -z $latest_release ]]; then
+      echo "ERROR: gh returned no tag name for the latest release of $repo"
+
+      return 0
+    fi
+    if git rev-parse -q --verify "refs/tags/$latest_release^{commit}" >/dev/null; then
+      latest_release_local=yes
+    else
+      latest_release_local=no
+    fi
+  else
+    local release_err
+    release_err=$(_one_line "$stderr_file")
+    if [[ $release_err != *"(HTTP 404)" ]]; then
+      echo "ERROR: $release_err"
+
+      return 0
+    fi
+    latest_release=none
+    latest_release_local=n/a
+  fi
+
+  local local_head head_matches
+  if ! local_head=$(git rev-parse HEAD 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if [[ $local_head == "$default_sha" ]]; then
+    head_matches=yes
+  else
+    head_matches=no
+  fi
+
+  local pages combined rows
+  if ! pages=$(gh api "repos/$repo/security-advisories?per_page=100" --paginate 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  # Without --slurp, gh prints one JSON array per page back to back.
+  if ! combined=$(jq -s 'add // []' <<<"$pages" 2>"$stderr_file") ||
+    ! rows=$(jq -r "$_rows_jq" <<<"$combined" 2>"$stderr_file"); then
+    echo "ERROR: unexpected advisory list JSON from gh: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local outfile
+  outfile=$(mktemp)
+  {
+    printf 'REPOSITORY: %s\n' "$repo"
+    printf 'DEFAULT_BRANCH: %s\n' "$default_branch"
+    printf 'DEFAULT_BRANCH_SHA: %s\n' "$default_sha"
+    printf 'LOCAL_HEAD: %s\n' "$local_head"
+    printf 'HEAD_MATCHES_DEFAULT: %s\n' "$head_matches"
+    printf 'LATEST_RELEASE: %s\n' "$latest_release"
+    printf 'LATEST_RELEASE_LOCAL: %s\n' "$latest_release_local"
+    printf '\nADVISORIES:\n%s\n' "$rows"
+  } >"$outfile"
+
+  echo "$outfile"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

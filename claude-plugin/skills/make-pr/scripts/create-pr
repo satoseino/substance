@@ -9,9 +9,10 @@ _repo_name_re='^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
 _non_space_re='[^[:space:]]'
 _pr_number_re='^[0-9]+$'
 
-# Copy of `_gh_preflight` in pr-review/scripts/lib/gh-preflight.sh and
-# security-triage/scripts/fetch-report. Keep the three in sync by hand: skill
-# folders stay self-contained, so none sources another.
+# Copy of `_gh_preflight` in pr-review/scripts/lib/gh-preflight.sh,
+# security-triage/scripts/fetch-report and
+# draft-advisory/scripts/lib/gh-preflight.sh. Keep the four in sync by hand:
+# skill folders stay self-contained, so none sources another.
 #
 # Checks that `gh` is installed, new enough (>= 2.81.0, for
 # `gh auth status --json`), and logged into github.com. On success prints the
