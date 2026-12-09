@@ -1,0 +1,34 @@
+[
+  {
+    "ghsa_id": "GHSA-3jm5-vwf4-pjwv",
+    "state": "draft",
+    "severity": "high",
+    "summary": "Path traversal in the proxy",
+    "cvss_severities": {
+      "cvss_v3": {"vector_string": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:N", "score": 8.5},
+      "cvss_v4": {"vector_string": null, "score": null}
+    },
+    "vulnerabilities": [
+      {
+        "package": {"ecosystem": "", "name": "r"},
+        "vulnerable_version_range": ">= asc0.3.0, <=asc0.5.24",
+        "patched_versions": null,
+        "vulnerable_functions": []
+      }
+    ],
+    "cwe_ids": ["CWE-22", "CWE-918"],
+    "credits": [{"login": "finder-1", "type": "finder"}, {"login": "dev-2", "type": "remediation_developer"}]
+  }
+]
+[
+  {
+    "ghsa_id": "GHSA-5555-6666-7777",
+    "state": "triage",
+    "severity": null,
+    "summary": "Header | leak\r",
+    "cvss_severities": {"cvss_v3": {"vector_string": null, "score": null}},
+    "vulnerabilities": [],
+    "cwe_ids": [],
+    "credits": []
+  }
+]

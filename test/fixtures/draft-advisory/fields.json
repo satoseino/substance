@@ -1,0 +1,15 @@
+{
+  "title": "Path traversal in the proxy lets users read admin routes",
+  "cvss_vector_string": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+  "severity": null,
+  "cwe_ids": ["CWE-22"],
+  "vulnerabilities": [
+    {
+      "package": {"ecosystem": "other", "name": "r"},
+      "vulnerable_version_range": ">= v1.0.0, <= v1.2.3",
+      "patched_versions": null,
+      "vulnerable_functions": []
+    }
+  ],
+  "credits": [{"login": "finder-1", "type": "finder"}]
+}
