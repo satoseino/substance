@@ -154,8 +154,9 @@ Choose exactly one:
 
 ## Report
 
-Print the report in the conversation and `Write` it to `$report_file`, creating parent folders first with `mkdir -p`.
-Sections, in order:
+`Write` the report to `$report_file`, creating parent folders first with `mkdir -p`. Do not print it in the
+conversation: the user reads the file, and the closing summary carries what the conversation needs. Sections, in
+order:
 
 - `# Security triage: <GHSA> — <title>`, followed by the advisory URL, today's date, the checked-out commit
   (`LOCAL_HEAD`) and, when given, the focus prompt verbatim.
@@ -183,21 +184,28 @@ Sections, in order:
 
 ## Closing summary
 
-End every run with a short summary:
+End every run with a short summary. Start it with:
+
+- The path of the report file.
+- The verdict and its 2–4 sentence reason.
+- Our CVSS score next to the reporter's.
+- The affected range, and whether HEAD is fixed.
+
+Then the next steps:
 
 - For `Valid` / `Valid with corrections`: accept the report on the advisory page ("Accept and open as draft"), apply the
-  advisory field corrections, then `/branch` to write the fix spec.
+  advisory field corrections, then `/branch` and write the fix spec from `$report_file`.
 - For `Valid` / `Valid with corrections` when the default branch already fixes the flaw but no release contains the
   fix yet, and no other advisory covers it: say that no fix spec is needed. Give the fixing commit, and set the patched
   version in the field corrections to the next release. The remaining steps are to accept the report and publish the
   advisory once that release ships.
 - For `Duplicate of <GHSA>`, `Not a vulnerability` or `Needs more information`: a draft comment for the user to post on
-  the advisory page (there is no comments API), then close the advisory or wait for the reporter, as fits.
+  the advisory page (there is no comments API), then close the advisory or wait for the reporter, as fits. Print the
+  draft comment in full, ready to copy.
 - For any distinct new vulnerability found while researching (not a variant of this one): recommend
   `/sei:draft-advisory` for it.
 - Every pre-research warning that applied.
 - When a focus prompt was given and the verdict departs from its premise, say so in one line.
-- The path of the report file.
 
 ---
 
