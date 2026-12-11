@@ -131,7 +131,9 @@ Do each of the following:
 2. Check each claim in the code at the reported version (`git show <tag>:<path>` when the tag is local) and at HEAD.
 3. Find the commit that introduced the flaw (`git log -S`/`-G`, `git blame`) and the first release tag that contains it
    (`git tag --contains <commit> --sort=v:refname`).
-4. Check whether HEAD or a later tag already fixes it.
+4. Check whether HEAD, the default branch or a later tag already fixes it. When `HEAD_MATCHES_DEFAULT: no`, check the
+   default branch at `DEFAULT_BRANCH_SHA` if that commit is present locally (`git cat-file -e <sha>^{commit}`). If it
+   is not, say in the report that the default branch could not be checked, and suggest `git fetch`.
 5. Look for variants: the same faulty pattern on other routes, handlers or providers.
 6. Compare against each `OTHER_ADVISORIES` row by root cause, not by title.
 7. Derive a CVSS 3.1 vector with a one-line reason per metric. Where severity depends on deployment, give the alternate
@@ -166,8 +168,9 @@ order:
   conclusions that rest on a local check of your own.
 - `## Severity`: our CVSS vector and score next to the reporter's, with a one-line reason per metric, plus any alternate
   vector and the condition that selects it.
-- `## Affected versions`: the introducing commit, the first affected tag, the last affected tag, and whether HEAD is
-  fixed.
+- `## Affected versions`: the introducing commit, the first affected tag, the last affected tag, whether HEAD is
+  fixed, and, when HEAD is not the default-branch tip, whether the default branch is fixed (or that it could not be
+  checked).
 - `## Root cause and fix surface`: the files and functions involved, the variants found, and the constraints a fix must
   respect. This is context for the fix spec, not a fix design.
 - `## Advisory field corrections` (only for `Valid` / `Valid with corrections`): the values to type in on the web UI
@@ -177,7 +180,9 @@ order:
   - CWEs;
   - ecosystem and package name, copied from the repository's other advisories when they agree;
   - affected range, in the format the existing advisories use;
-  - patched version (`unknown` until a fix ships).
+  - patched version: `unknown` until a fix ships. When the default branch already fixes the flaw but no release
+    contains the fix yet, give the next release instead: the next patch version after `LATEST_RELEASE`, marked as an
+    assumption for the user to confirm (`unknown` when `LATEST_RELEASE` is `none`).
 - `## Open questions`: for the user or for the reporter.
 
 ---
@@ -189,16 +194,16 @@ End every run with a short summary. Start it with:
 - The path of the report file.
 - The verdict and its 2–4 sentence reason.
 - Our CVSS score next to the reporter's.
-- The affected range, and whether HEAD is fixed.
+- The affected range, and whether HEAD is fixed (and the default branch, when HEAD is not its tip).
 
 Then the next steps:
 
 - For `Valid` / `Valid with corrections`: accept the report on the advisory page ("Accept and open as draft"), apply the
   advisory field corrections, then `/branch` and write the fix spec from `$report_file`.
 - For `Valid` / `Valid with corrections` when the default branch already fixes the flaw but no release contains the
-  fix yet, and no other advisory covers it: say that no fix spec is needed. Give the fixing commit, and set the patched
-  version in the field corrections to the next release. The remaining steps are to accept the report and publish the
-  advisory once that release ships.
+  fix yet, and no other advisory covers it: say that no fix spec is needed. Give the fixing commit and the patched
+  version from the report's field corrections. The remaining steps are to accept the report and publish the advisory
+  once that release ships.
 - For `Duplicate of <GHSA>`, `Not a vulnerability` or `Needs more information`: a draft comment for the user to post on
   the advisory page (there is no comments API), then close the advisory or wait for the reporter, as fits. Print the
   draft comment in full, ready to copy.
