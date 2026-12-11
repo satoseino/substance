@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+
+set -eu -o pipefail
+
+# A byte-identical copy lives in the other advisory skill's scripts/ folder
+# (security-triage and draft-advisory). Keep the two in sync by hand: skill
+# folders stay self-contained, so neither sources the other.
+
+_usage() {
+  cat <<'EOF'
+Usage: cvss-score [-h] <vector>
+
+Compute the CVSS 3.1 base score of <vector>, a base vector of the form
+  CVSS:3.1/AV:_/AC:_/PR:_/UI:_/S:_/C:_/I:_/A:_
+with the eight base metrics in any order, each exactly once.
+
+Prints exactly one line, `<score> <severity>` (e.g. `7.7 High`), and exits 0.
+On invalid input prints `ERROR: <reason>` and exits 1.
+
+The score follows the CVSS 3.1 specification, section 7.1, with the weights
+of section 7.4 and the Roundup function of Appendix A.
+EOF
+}
+
+# _valid_value METRIC VALUE
+# Returns 0 when VALUE is a valid value of base metric METRIC.
+_valid_value() {
+  case "$1:$2" in
+  AV:N | AV:A | AV:L | AV:P) return 0 ;;
+  AC:L | AC:H) return 0 ;;
+  PR:N | PR:L | PR:H) return 0 ;;
+  UI:N | UI:R) return 0 ;;
+  S:U | S:C) return 0 ;;
+  C:H | C:L | C:N | I:H | I:L | I:N | A:H | A:L | A:N) return 0 ;;
+  esac
+  return 1
+}
+
+main() {
+  if (($# == 1)) && [[ $1 == "-h" ]]; then
+    _usage
+    return 0
+  fi
+
+  if (($# != 1)); then
+    echo "ERROR: expected exactly one argument, the CVSS 3.1 vector (got $#). Run with -h for usage."
+    return 1
+  fi
+
+  local vector=$1
+  local prefix='CVSS:3.1/'
+  if [[ ${vector:0:${#prefix}} != "$prefix" ]]; then
+    echo "ERROR: the vector must start with '$prefix'"
+    return 1
+  fi
+
+  local av='' ac='' pr='' ui='' s='' c='' i='' a=''
+  local part metric value seen=' ' rest=${vector:${#prefix}}
+  local IFS='/'
+  local -a parts
+  read -r -a parts <<<"$rest"
+  IFS=$' \t\n'
+
+  # A trailing or doubled '/' leaves an empty part (or none, which read drops);
+  # check for it explicitly.
+  case "$rest" in
+  '' | /* | */ | *//*)
+    echo "ERROR: empty metric in '$vector'"
+    return 1
+    ;;
+  esac
+
+  for part in "${parts[@]}"; do
+    if [[ $part != *:* ]]; then
+      echo "ERROR: malformed metric '$part' (expected NAME:VALUE)"
+      return 1
+    fi
+    metric=${part%%:*}
+    value=${part#*:}
+    case "$metric" in
+    AV | AC | PR | UI | S | C | I | A) ;;
+    E | RL | RC)
+      echo "ERROR: temporal metric '$metric' is not supported; give the base vector only"
+      return 1
+      ;;
+    CR | IR | AR | MAV | MAC | MPR | MUI | MS | MC | MI | MA)
+      echo "ERROR: environmental metric '$metric' is not supported; give the base vector only"
+      return 1
+      ;;
+    *)
+      echo "ERROR: unknown metric '$metric'"
+      return 1
+      ;;
+    esac
+    if ! _valid_value "$metric" "$value"; then
+      echo "ERROR: invalid value '$value' for metric '$metric'"
+      return 1
+    fi
+    if [[ $seen == *" $metric "* ]]; then
+      echo "ERROR: duplicated metric '$metric'"
+      return 1
+    fi
+    seen="$seen$metric "
+    case "$metric" in
+    AV) av=$value ;;
+    AC) ac=$value ;;
+    PR) pr=$value ;;
+    UI) ui=$value ;;
+    S) s=$value ;;
+    C) c=$value ;;
+    I) i=$value ;;
+    A) a=$value ;;
+    esac
+  done
+
+  local missing=''
+  [[ -n $av ]] || missing="$missing AV"
+  [[ -n $ac ]] || missing="$missing AC"
+  [[ -n $pr ]] || missing="$missing PR"
+  [[ -n $ui ]] || missing="$missing UI"
+  [[ -n $s ]] || missing="$missing S"
+  [[ -n $c ]] || missing="$missing C"
+  [[ -n $i ]] || missing="$missing I"
+  [[ -n $a ]] || missing="$missing A"
+  if [[ -n $missing ]]; then
+    echo "ERROR: missing metric(s):$missing"
+    return 1
+  fi
+
+  awk -v av="$av" -v ac="$ac" -v pr="$pr" -v ui="$ui" -v s="$s" \
+    -v c="$c" -v i="$i" -v a="$a" '
+    # Roundup, CVSS 3.1 specification Appendix A.
+    function roundup(x,    n) {
+      n = int(x * 100000 + 0.5)
+      if (n % 10000 == 0) return n / 100000
+      return (int(n / 10000) + 1) / 10
+    }
+    function cia(v) { return v == "H" ? 0.56 : (v == "L" ? 0.22 : 0) }
+    BEGIN {
+      w_av = (av == "N") ? 0.85 : (av == "A") ? 0.62 : (av == "L") ? 0.55 : 0.2
+      w_ac = (ac == "L") ? 0.77 : 0.44
+      if (pr == "N") w_pr = 0.85
+      else if (pr == "L") w_pr = (s == "C") ? 0.68 : 0.62
+      else w_pr = (s == "C") ? 0.50 : 0.27
+      w_ui = (ui == "N") ? 0.85 : 0.62
+
+      iss = 1 - (1 - cia(c)) * (1 - cia(i)) * (1 - cia(a))
+      if (s == "U") impact = 6.42 * iss
+      else impact = 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ^ 15
+      exploitability = 8.22 * w_av * w_ac * w_pr * w_ui
+
+      if (impact <= 0) score = 0
+      else if (s == "U") score = roundup((impact + exploitability < 10) ? impact + exploitability : 10)
+      else score = roundup((1.08 * (impact + exploitability) < 10) ? 1.08 * (impact + exploitability) : 10)
+
+      if (score == 0) sev = "None"
+      else if (score < 4) sev = "Low"
+      else if (score < 7) sev = "Medium"
+      else if (score < 9) sev = "High"
+      else sev = "Critical"
+      printf "%.1f %s\n", score, sev
+    }'
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
