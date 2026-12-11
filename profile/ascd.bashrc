@@ -64,4 +64,14 @@ rjrw() {
 
   printf '\033[H\033[2J'
 }
+
+rsub() {
+  rt substance-workspace || return 1
+
+  rt -b substance || return 1
+
+  cd "$HOME/.config/substance" || return 1
+
+  rex window new substance-working-docs -c "$HOME/projects/substance-working-docs" >/dev/null || return 1
+}
 # ------------------------------------------------------------------------
