@@ -23,8 +23,8 @@ after the author pushes fixes. They are in daily use, and their bundled scripts 
  triaging a private security report
         │
         ▼
- /sei:security-triage ───► accept on GitHub ───► /branch to /sei:write-specs ───► ...
-   (verdict + report)       (web UI, by hand)      (fix spec)
+ /sei:security-triage ───► accept on GitHub ───► /branch to /sei:write-specs ───► /sei:triage-followup ───► ...
+   (verdict + report)       (web UI, by hand)      (fix spec)                   (reply + advisory text)
 
  security issue found outside a report
         │
@@ -55,6 +55,7 @@ implemented, and later used as the yardstick in the PR review.
 | [`fetch-single-comment`](skills/fetch-single-comment/SKILL.md) | Fetches one conversation or inline review comment by URL and acts on it, by default judging whether it raises a real concern. The only skill Claude may invoke on its own. | `/sei:fetch-single-comment <url> [instructions]` |
 | [`security-triage`](skills/security-triage/SKILL.md) | Triages a privately reported GitHub security advisory (state `triage`) from a clone of the repository that received it: checks each claim against the code, compares it with the repository's other advisories, derives a CVSS vector, and reports a verdict, the affected versions, the fix surface and the advisory field corrections to make after accepting. Treats the report as untrusted and never runs its PoC. | `/sei:security-triage <advisory_url> <report_file> [focus_prompt]` |
 | [`draft-advisory`](skills/draft-advisory/SKILL.md) | Writes a security advisory for a vulnerability established in the session (an internal finding, an emailed report, or a new issue raised in another report's discussion): re-verifies it in the code, derives the affected range, CVSS vector, CWEs and package from the repository's tags and other advisories, and creates it as a new draft with `gh`. Never asks questions; ends with a list of what is left to fill in. Never touches an existing advisory. | `/sei:draft-advisory [instructions]` |
+| [`triage-followup`](skills/triage-followup/SKILL.md) | After a `security-triage` report with a `Valid` verdict and the fix specs are written (or, with `no-fix-spec`, when the default branch already fixes the flaw), drafts the reply to the reporter and the advisory title and description (Summary, Details, Impact, Patches; no proof of concept), with permalinks checked against the local tags and CVSS scored by script. Reads local files only and prints both texts for `/copy`. | `/sei:triage-followup <triage_report> "<spec> ;; ..."\|no-fix-spec [focus]` |
 | [`session-file`](skills/session-file/SKILL.md) | `new` scaffolds a manifest listing the files to load and a goal; `load` reads them all and waits for your first message. | `/sei:session-file new\|load <path>` |
 | [`resolve-squash-conflicts`](skills/resolve-squash-conflicts/SKILL.md) | During `git merge <target>` on a stacked branch whose base PR was squash-merged, re-merges each path against the right ancestor, verifies that the branch's own changes survived, runs the project's checks and stages the result. It leaves the merge for you to conclude. | `/sei:resolve-squash-conflicts <old_pr_number>` |
 
@@ -63,7 +64,8 @@ implemented, and later used as the yardstick in the PR review.
 - **GitHub writes are opt-in.** Reviews, comments and PR messages are written to local files or printed for `/copy`;
   you decide what to post. `make-pr` is the one skill that pushes a branch and opens a PR, and only when you invoke it.
   `security-triage` never writes to GitHub: you accept, close or comment on the advisory yourself. `draft-advisory` is
-  the one skill that creates a security advisory, only as a draft, and only when you invoke it.
+  the one skill that creates a security advisory, only as a draft, and only when you invoke it. `triage-followup` only
+  prints text: you post the reply and paste the advisory text yourself.
 - **Git writes are opt-in.** Only `implement-spec` commits, and only on a clean feature branch, never the default branch.
   Only `make-pr` pushes, from a clean feature branch and never with `--force`. `resolve-squash-conflicts` runs `git add`
   and nothing more.
@@ -119,6 +121,7 @@ namespace, which a lone skill folder does not get.
 | `make-pr` | `git`; `gh` >= 2.81.0, authenticated to github.com | Exactly one remote, on github.com (no GitHub Enterprise or SSH host aliases); the PR always targets the repository's default branch, read from the GitHub API; no forks; refuses the default branch, `main`, `master`, a detached HEAD and a dirty tree (untracked files included); never force-pushes |
 | `security-triage` | `git`; `gh` >= 2.81.0, authenticated to github.com; `jq` | Must run from a clone with a remote on the advisory's github.com repository; the advisory must be in state `triage`; reads only (GitHub GETs, no git ref changes) |
 | `draft-advisory` | `git`; `gh` >= 2.81.0, authenticated to github.com, with permission to create advisories on the repo; `jq` | Exactly one remote, on github.com; the latest release tag fetched locally (`git fetch --tags`); never accepts or edits an existing advisory, and makes one `POST` per invocation |
+| `triage-followup` | `git`; no `gh` | Run from a clone of the advisory's repository, for the permalink checks against local tags; reads local files only (the triage report and the specs, or the fixing commit with `no-fix-spec`) and writes nothing |
 | `write-specs`, `specs-review-loop`, `pr-message`, `pr-comment`, `session-file` | none | — |
 
 - Bundled scripts run with the first `bash` on `PATH` and are tested on Bash 3.2 (stock macOS `/bin/bash`) and Bash 5.
