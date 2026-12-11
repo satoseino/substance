@@ -62,10 +62,22 @@ last because only it can contain ` | `.
 
 Re-check every technical claim in the code. The advisory may contain nothing you have not verified. Then derive:
 
-- **Affected range.** Find the commit that introduced the flaw (`git log -S`/`-G`, `git blame`). The first affected tag
-  is `git tag --contains <commit> --sort=v:refname | head -1`. The last affected tag is the newest release tag that
-  still contains the vulnerable code. Write the range in the format of the existing `ADVISORIES` rows (e.g.
-  `>= asc0.3.0, <=asc0.5.24`). If no release contains the code, stop: there is no released version to advise about.
+- **Affected range.** Find the commit that introduced the flaw (`git log -S`/`-G`, `git blame`). When the flaw is a
+  missing check or missing handling, `git log -S` has no line to find. Give the commit that first made the vulnerable
+  path reachable (the role, route, field or credential type the attack needs) and name that precondition. The first
+  affected tag is the first tag that contains all such commits (for each,
+  `git tag --contains <commit> --sort=v:refname | head -1`). If no release contains the code, stop: there is no
+  released version to advise about. Then set the upper bound:
+  - **Planned releases.** Collect the patched versions in the `ADVISORIES` rows whose state is not `triage`. Those were
+    written by maintainers; `triage` rows stay untrusted. Keep the versions newer than `LATEST_RELEASE`, comparing each
+    pair with `printf '%s\n' '<a>' '<b>' | sort -V` (single-quoted), never by eye.
+  - **Fix release.** The one `$instructions` names, or else the first tag that contains the fix.
+  - **Upper bound**, in the format of the existing `ADVISORIES` rows (e.g. `>= asc0.3.0, <=asc0.5.24`):
+    - fix release known: `>= <first>, < <fix release>`;
+    - fix release unknown and no planned releases: `>= <first>, <= <LATEST_RELEASE>`;
+    - fix release unknown and at least one planned release: `>= <first>`, open-ended. Name the planned releases in the
+      closing reminder: they will also be affected unless the fix lands in them, so the user sets the bound once the
+      fix release is decided.
 - **Patched version.** The first tag where the fix is present, if any. Otherwise `null`, which goes in the closing
   reminder.
 - **Permalinks.** Link to code as `https://github.com/<repo>/blob/<last-affected-tag>/<path>#L<n>` or `#L<n>-L<m>`,
@@ -75,7 +87,14 @@ Re-check every technical claim in the code. The advisory may contain nothing you
   carry reporters' free text). An empty ecosystem there (`-`, the web UI's "Other") maps to `other`. If there are no
   such rows, use `other` and the repository name.
 - **Severity.** A CVSS 3.1 vector, with a one-line reason per metric. When severity depends on deployment, use the more
-  likely vector and note the alternate in the Summary.
+  likely vector and note the alternate in the Summary. Score each vector, including the alternate, via `Bash`:
+
+  ```
+  ${CLAUDE_SKILL_DIR}/scripts/cvss-score "<vector>"
+  ```
+
+  It prints one line, `<score> <severity>` (e.g. `7.7 High`); use the score and severity verbatim. If it prints
+  `ERROR: …`, fix the vector and run it again. Never compute a score by hand.
 - **CWEs.**
 - **Credits.** Only GitHub logins stated in the session or in `$instructions`. Never guess a login from a name or an
   email address.
@@ -90,8 +109,8 @@ Write for an advisory that will be published after the fix ships.
   A2A HTTP+JSON proxy lets users with VIEW on one federated agent send authenticated provider requests as the
   registry".
 - **Summary:** one paragraph: what is wrong, the privilege needed (roles or scopes, and their defaults), the
-  consequence, what is *not* disclosed, the CVSS score, and "Fixed in `<tag>`" when known. Add the alternate-vector
-  note here when there is one.
+  consequence, what is *not* disclosed, the CVSS score as `cvss-score` printed it, and "Fixed in `<tag>`" when known.
+  Add the alternate-vector note, with its `cvss-score` output, here when there is one.
 - **Details:** `### Root cause` as a numbered list of bold one-line causes, each followed by its permalinks. Then the
   routes or paths checked and found unaffected, then variants under their own `###` sub-headings. Say what was
   assessed from source only.
@@ -169,6 +188,7 @@ exception to the single run.
 
 - On `DRAFT-ADVISORY: CREATED <url>`: give the URL, then end with a reminder listing:
   - every field left empty or uncertain: the patched version, credits, and any alternate CVSS vector;
+  - an open-ended affected range, when there is one, and the planned releases behind it;
   - that the duplicate check compared titles, CWEs and packages only, not the other advisories' descriptions;
   - when `HEAD_MATCHES_DEFAULT` was `no`: that the claims were checked in a working tree at `LOCAL_HEAD`, not at the
     default branch tip `DEFAULT_BRANCH_SHA` (give both SHAs), so the user should confirm the code they describe is the
