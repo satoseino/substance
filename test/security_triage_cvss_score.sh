@@ -107,6 +107,28 @@ rejects_trailing_slash() { #@test
   expect_error 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/'
 }
 
+rejects_text_after_a_newline() { #@test
+  expect_error $'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H\nJUNK'
+  assert_output --partial 'whitespace'
+}
+
+rejects_embedded_space() { #@test
+  expect_error 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H /AV:N'
+  assert_output --partial 'whitespace'
+}
+
+prints_a_decimal_point_under_a_comma_locale() { #@test
+  local loc
+  for loc in de_DE.UTF-8 de_DE.utf8 fr_FR.UTF-8 fr_FR.utf8; do
+    # Only a locale whose awk output uses a comma makes this test meaningful.
+    if [[ $(LC_ALL=$loc awk 'BEGIN { printf "%.1f", 1.5 }' 2>/dev/null) == '1,5' ]]; then
+      LC_ALL=$loc expect_score 'CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:N/A:N' '7.7 High'
+      return
+    fi
+  done
+  skip 'no installed locale makes awk print a decimal comma'
+}
+
 rejects_no_argument() { #@test
   expect_error
 }

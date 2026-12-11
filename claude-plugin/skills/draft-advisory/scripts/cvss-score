@@ -54,6 +54,15 @@ main() {
     return 1
   fi
 
+  # read below takes only the first line, and no metric holds whitespace, so
+  # reject it up front rather than silently dropping what follows a newline.
+  case "$vector" in
+  *[[:space:]]*)
+    echo "ERROR: the vector must not contain whitespace or newlines"
+    return 1
+    ;;
+  esac
+
   local av='' ac='' pr='' ui='' s='' c='' i='' a=''
   local part metric value seen=' ' rest=${vector:${#prefix}}
   local IFS='/'
@@ -127,7 +136,8 @@ main() {
     return 1
   fi
 
-  awk -v av="$av" -v ac="$ac" -v pr="$pr" -v ui="$ui" -v s="$s" \
+  # LC_ALL=C keeps the decimal point a '.' whatever the caller's locale.
+  LC_ALL=C awk -v av="$av" -v ac="$ac" -v pr="$pr" -v ui="$ui" -v s="$s" \
     -v c="$c" -v i="$i" -v a="$a" '
     # Roundup, CVSS 3.1 specification Appendix A.
     function roundup(x,    n) {
