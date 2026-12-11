@@ -207,7 +207,9 @@ order:
   the precondition each adds), the first affected tag, the affected range in the advisory's format with the
   upper-bound case that produced it (and the planned releases, when open-ended), any `OTHER_ADVISORIES` row whose
   patched versions were skipped as not a single version, whether HEAD is fixed, and, when HEAD is not the
-  default-branch tip, whether the default branch is fixed (or that it could not be checked).
+  default-branch tip, whether the default branch is fixed (or that it could not be checked). When the default branch
+  fixes the flaw, end the section with a line `Fixing commit: <full SHA>` naming the commit on it that fixed it, so
+  `sei:triage-followup` can describe the fix without a spec.
 - `## Root cause and fix surface`: the files and functions involved, the variants found, and the constraints a fix must
   respect. This is context for the fix spec, not a fix design.
 - `## Advisory field corrections` (only for `Valid` / `Valid with corrections`): the values to type in on the web UI
@@ -252,7 +254,8 @@ Then the next steps:
   run `/sei:triage-followup $report_file "<spec> ;; ..."` for the reporter reply and advisory text.
 - For `Valid` / `Valid with corrections` when the default branch already fixes the flaw but no release contains the
   fix yet, and no other advisory covers it: say that no fix spec is needed. Give the fixing commit and the patched
-  version from the report's field corrections. The remaining steps are to accept the report and publish the advisory
+  version from the report's field corrections. The remaining steps are to accept the report, run
+  `/sei:triage-followup $report_file no-fix-spec` for the reporter reply and advisory text, and publish the advisory
   once that release ships.
 - For `Duplicate of <GHSA>`, `Not a vulnerability` or `Needs more information`: a draft comment for the user to post on
   the advisory page (there is no comments API), then close the advisory or wait for the reporter, as fits. Print the
