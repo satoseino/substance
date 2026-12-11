@@ -205,8 +205,9 @@ order:
   vector and the condition that selects it. Every score and severity shown is `cvss-score`'s output.
 - `## Affected versions`: the introducing commit (or, for a missing check, the commits that made the path reachable and
   the precondition each adds), the first affected tag, the affected range in the advisory's format with the
-  upper-bound case that produced it (and the planned releases, when open-ended), whether HEAD is fixed, and, when HEAD
-  is not the default-branch tip, whether the default branch is fixed (or that it could not be checked).
+  upper-bound case that produced it (and the planned releases, when open-ended), any `OTHER_ADVISORIES` row whose
+  patched versions were skipped as not a single version, whether HEAD is fixed, and, when HEAD is not the
+  default-branch tip, whether the default branch is fixed (or that it could not be checked).
 - `## Root cause and fix surface`: the files and functions involved, the variants found, and the constraints a fix must
   respect. This is context for the fix spec, not a fix design.
 - `## Advisory field corrections` (only for `Valid` / `Valid with corrections`): the values to type in on the web UI

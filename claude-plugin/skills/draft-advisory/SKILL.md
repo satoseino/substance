@@ -195,6 +195,7 @@ exception to the single run.
 - On `DRAFT-ADVISORY: CREATED <url>`: give the URL, then end with a reminder listing:
   - every field left empty or uncertain: the patched version, credits, and any alternate CVSS vector;
   - an open-ended affected range, when there is one, and the planned releases behind it;
+  - any `ADVISORIES` row whose patched versions were skipped as not a single version;
   - that the duplicate check compared titles, CWEs and packages only, not the other advisories' descriptions;
   - when `HEAD_MATCHES_DEFAULT` was `no`: that the claims were checked in a working tree at `LOCAL_HEAD`, not at the
     default branch tip `DEFAULT_BRANCH_SHA` (give both SHAs), so the user should confirm the code they describe is the
