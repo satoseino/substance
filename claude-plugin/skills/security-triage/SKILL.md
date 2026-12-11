@@ -237,7 +237,8 @@ End every run with a short summary. Start it with:
 Then the next steps:
 
 - For `Valid` / `Valid with corrections`: accept the report on the advisory page ("Accept and open as draft"), apply the
-  advisory field corrections, then `/branch` and write the fix spec from `$report_file`.
+  advisory field corrections, then `/branch` and write the fix spec from `$report_file`. Once the fix spec is written,
+  run `/sei:triage-followup $report_file "<spec> ;; ..."` for the reporter reply and advisory text.
 - For `Valid` / `Valid with corrections` when the default branch already fixes the flaw but no release contains the
   fix yet, and no other advisory covers it: say that no fix spec is needed. Give the fixing commit and the patched
   version from the report's field corrections. The remaining steps are to accept the report and publish the advisory
