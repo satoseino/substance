@@ -74,13 +74,19 @@ merged code before publishing.
 ## Resolve the advisory values
 
 Derive every value below in this order of precedence: **first the focus prompt, then the triage report's
-`## Advisory field corrections`, then the rule given for the value.**
+`## Advisory field corrections`, then the rule given for the value.** The affected range and the title are the two
+exceptions, as their entries below say.
 
 - **Patched version.** The release the focus prompt names. Otherwise the report's patched version when it is not
   `unknown`; when the report marks it as an assumption, use it and list it in the closing notes for the user to
   confirm. Otherwise write the placeholder `<PATCHED_VERSION>` in both texts and list it as missing.
-- **Affected range.** Take the first affected tag from the report. When the patched version is known, write
-  `>= <first>, < <patched>`. Otherwise keep the report's range unchanged.
+- **Affected range.** The range the focus prompt gives, if it gives one. Otherwise, the range is derived from the
+  patched version resolved above, whichever source that came from, and not copied from the report's field
+  corrections. Those corrections were written before the fix release was decided, so their upper bound is stale (e.g.
+  `<= <LATEST_RELEASE>`, or open-ended):
+  - patched version known (including an assumed one): `>= <first>, < <patched>`, where `<first>` is the report's first
+    affected tag;
+  - patched version unknown (`<PATCHED_VERSION>`): the report's range unchanged.
 - **CVSS.** The report's vector unless the focus prompt changes it. Score every vector shown (ours, any alternate, and
   the reporter's when the reply compares them) via `Bash`:
 
@@ -90,8 +96,9 @@ Derive every value below in this order of precedence: **first the focus prompt, 
 
   It prints one line, `<score> <severity>` (e.g. `7.7 High`); use the score and severity verbatim. If it prints
   `ERROR: …`, fix the vector and run it again. Never compute a score by hand.
-- **CWEs, title, ecosystem and package.** The report's field corrections unless the focus prompt changes them. The
-  title is then rewritten to the content guide below, keeping the corrected title's meaning and the fixed scope.
+- **CWEs, ecosystem and package.** The report's field corrections unless the focus prompt changes them.
+- **Title.** A title the focus prompt gives is used as given. Otherwise, rewrite the report's corrected title to the
+  content guide below, keeping its meaning and covering the fixed scope.
 - **Scope.** The fixed scope is what the specs cover. Compare it with the report's `## Root cause and fix surface`:
   - A variant the report lists but no spec fixes is never described as fixed. List it in the closing notes.
   - A variant the specs fix that the reporter did not report is in scope for the title and description, and the
