@@ -1,6 +1,5 @@
 return {
   "coder/claudecode.nvim",
-  dependencies = { "folke/snacks.nvim" },
   opts = {
     provider = "auto",
     terminal_cmd = "claude --dangerously-skip-permissions",
