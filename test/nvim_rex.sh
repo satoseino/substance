@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154
 
-# The Rex terminal-sequence handlers in nvim/lua/configs/rex.lua, run as headless
+# The Rex yank forwarding in nvim/lua/configs/rex.lua, run as headless
 # `nvim --clean -l` cases from test/nvim/rex_cases.lua.
 
 load "test_helper/common"
@@ -35,7 +35,7 @@ setup() {
     reason="needs Neovim 0.12+ (probe printed ${has_012@Q}, stderr ${err@Q})"
   fi
   if [[ -n $reason ]]; then
-    # CI's bats-test job installs Neovim to catch releases that break the Rex handlers, so a
+    # CI's bats-test job installs Neovim to catch releases that break the Rex handler, so a
     # skip there would silently turn that check off.
     if [[ ${SEI_REQUIRE_NVIM:-} == 1 ]]; then
       fail "SEI_REQUIRE_NVIM=1, but $reason"
@@ -47,34 +47,6 @@ setup() {
 _run_case() {
   run nvim --clean -l "$CASES" "$1"
   assert_success
-}
-
-term_7501_query_bel() { #@test
-  _run_case term_7501_query_bel
-}
-
-term_7501_query_st() { #@test
-  _run_case term_7501_query_st
-}
-
-term_7501_state_forwarded() { #@test
-  _run_case term_7501_state_forwarded
-}
-
-term_777_notify_forwarded() { #@test
-  _run_case term_777_notify_forwarded
-}
-
-term_osc52_write_forwarded() { #@test
-  _run_case term_osc52_write_forwarded
-}
-
-term_osc52_read_ignored() { #@test
-  _run_case term_osc52_read_ignored
-}
-
-term_osc7_ignored() { #@test
-  _run_case term_osc7_ignored
 }
 
 yank_word() { #@test
@@ -89,14 +61,18 @@ yank_named_register_ignored() { #@test
   _run_case yank_named_register_ignored
 }
 
-delete_ignored() { #@test
-  _run_case delete_ignored
+delete_line() { #@test
+  _run_case delete_line
+}
+
+change_word() { #@test
+  _run_case change_word
+}
+
+delete_char() { #@test
+  _run_case delete_char
 }
 
 setup_twice_one_handler() { #@test
   _run_case setup_twice_one_handler
-}
-
-osc52_fires_term_request() { #@test
-  _run_case osc52_fires_term_request
 }

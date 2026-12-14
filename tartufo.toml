@@ -17,8 +17,6 @@ exclude-entropy-patterns = [
 ]
 
 exclude-signatures = [
-    {signature = "7d8bda2f9fb72db1c07bbbdcd9879235672b548d4a5c6cb9df08d1025a000f06", reason = "script path in nvim_claudecode_osc_check.sh test is not credential"},
-    {signature = "159c95c98e9cc190b9b2e026c39bb728cd0e11b638502de42c9d21e8f0dedffd", reason = "fake commit hash in nvim_claudecode_osc_check.sh test is not credential"},
     {signature = "40c8da84e9055b44eab4f4eb40c8a9bc0bd0fd606092ccda04ed1f3f23b0c168", reason = "fake commit hash in security_triage_fetch_report.sh test is not credential"},
     {signature = "c681bdc88875ff4e0e28c0f32ee609c18683482144f5756c9e246c9b45f1501a", reason = "fixture path in draft_advisory_create_advisory.sh test is not credential"},
     {signature = "6db4215cfd155b9b6779697ce151a5a6c8fe5855366c3c697d828ee5a593d595", reason = "fixture path in draft_advisory_fetch_repo_context.sh test is not credential"},

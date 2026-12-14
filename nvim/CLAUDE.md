@@ -33,7 +33,7 @@ options → autocmds → commands → mappings
 |------|---------|
 | `lua/plugins/*.lua` | lazy.nvim plugin specs (each file returns a table) |
 | `lua/configs/fold.lua` | Layered fold config module (treesitter + LSP); called from `autocmds.lua` |
-| `lua/configs/rex.lua` | Rex OSC 7501/777/52 forwarding and `7501;?` reply; set up from `autocmds.lua` inside Rex only |
+| `lua/configs/rex.lua` | Copies yanks and deletes to the Rex app's clipboard (OSC 52); set up from `autocmds.lua` inside Rex only |
 | `lua/chadrc.lua` | NvChad UI/theme config and Mason package list |
 | `lua/options.lua` | Vim options extending `nvchad.options` |
 | `lua/autocmds.lua` | Autocommands extending `nvchad.autocmds` |
@@ -49,7 +49,7 @@ options → autocmds → commands → mappings
 - **LSP**: `nvim-lspconfig` — gopls, lua_ls, bashls, jedi_language_server, ruff, ts_ls, eslint; enabled via `vim.lsp.enable()`
 - **Motion**: `flash.nvim` — `s`=jump-by-label, `S`=treesitter-node, `<C-t>`=incremental treesitter selection; `tabout.nvim` — `<Tab>`/`<S-Tab>` to jump out of brackets/quotes (loads after `blink.cmp` via `dependencies`)
 - **Git**: `gitsigns.nvim` — inline blame on, hunk navigation `]c`/`[c`, hunk actions under `\h` prefix
-- **Claude**: `claudecode.nvim` — keymaps under `<leader>a`
+- **Claude**: `claudecode.nvim` — keymaps under `<leader>a`; inside Rex, `provider = "auto"` runs Claude in a Rex pane. Rex no longer sets `REX_SESSION`, which the plugin's Rex provider requires, so the spec's `config` derives it from `REX_BLOCK`
 
 ### Treesitter
 

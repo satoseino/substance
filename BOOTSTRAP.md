@@ -78,7 +78,7 @@ Set the following in Rex for Mac's settings, since they don't live in the repo:
   Don't rename its `quick-terminal` session—`rt` and `rn` reserve that label for the quick terminal.
 - General > Client Info: turn on Remote Control, so `rn` can switch the app to a session.
 - Notifications > Program Activity: turn on "Show activity in tabs", "Show system notifications", "Badge Dock icon",
-  and "Play sounds". Claude Code reports its own status to Rex (OSC 7501); NeoVim forwards it from `claudecode.nvim` buffer terminals.
+  and "Play sounds". Claude Code reports its own status to Rex (OSC 7501); `claudecode.nvim` runs it in a Rex pane.
 - If a shortcut for `cmd+Enter` is recorded in the app's settings, clear it: it outranks `init.lua`'s full-screen binding.
 
 From now on perform all CLI operations in Rex.
