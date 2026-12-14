@@ -49,7 +49,7 @@ options → autocmds → commands → mappings
 - **LSP**: `nvim-lspconfig` — gopls, lua_ls, bashls, jedi_language_server, ruff, ts_ls, eslint; enabled via `vim.lsp.enable()`
 - **Motion**: `flash.nvim` — `s`=jump-by-label, `S`=treesitter-node, `<C-t>`=incremental treesitter selection; `tabout.nvim` — `<Tab>`/`<S-Tab>` to jump out of brackets/quotes (loads after `blink.cmp` via `dependencies`)
 - **Git**: `gitsigns.nvim` — inline blame on, hunk navigation `]c`/`[c`, hunk actions under `\h` prefix
-- **Claude**: `claudecode.nvim` — keymaps under `<leader>a`; inside Rex, `provider = "auto"` runs Claude in a Rex pane. Rex no longer sets `REX_SESSION`, which the plugin's Rex provider requires, so the spec's `config` derives it from `REX_BLOCK`
+- **Claude**: `claudecode.nvim` — keymaps under `<leader>a`; inside Rex, `provider = "auto"` runs Claude in a Rex pane
 
 ### Treesitter
 
