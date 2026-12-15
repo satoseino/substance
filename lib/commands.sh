@@ -113,16 +113,17 @@ sei-ip() {
 daily-updates() {
   subp
 
-  vimpacks-sync
+  claude update
 
   brew update
 
   local upgrade
   printf "\n"
   read -r -p $'\033[36mContinue? [Y/n]:\033[0m ' upgrade
-  printf "\n"
 
   if [[ "${upgrade:-y}" == [Yy] ]]; then
+    printf "\n"
+
     brew upgrade
   fi
 }
