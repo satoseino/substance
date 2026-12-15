@@ -10,8 +10,11 @@ allowed-tools: Bash Read Write Edit Grep Skill
 Values received for this invocation (an empty value means the argument was not given):
 
 - subcommand: $subcommand
+- all arguments: $ARGUMENTS
 
-The arguments after `subcommand` are positional, as each subcommand's Arguments table below lists.
+`all arguments` is the full argument string as typed. Split it with shell-style quoting (a quoted multi-word value is
+one argument). The first argument is `subcommand`; the rest are positional, in the order the subcommand's Arguments
+table below lists.
 
 ## Web Search
 
