@@ -9,14 +9,18 @@ allowed-tools: Read Grep Glob Bash
 
 ## Arguments
 
-| Variable | Description |
+| Argument | Description |
 |----------|-------------|
-| `$context` | *(Optional)* Free text framing this session. |
+| `context` | *(Optional)* Free text framing this session. |
 
-If `$context` is given, treat it as the user's own framing of the session. If it is absent, take the framing from the
+Values received for this invocation (an empty value means the argument was not given):
+
+- context: $context
+
+If `context` is given, treat it as the user's own framing of the session. If it is absent, take the framing from the
 conversation so far.
 
-Invoking this skill again mid-session, with or without `$context`, restates the rules below. It does not reset the
+Invoking this skill again mid-session, with or without `context`, restates the rules below. It does not reset the
 decisions made so far.
 
 ---

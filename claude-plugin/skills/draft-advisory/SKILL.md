@@ -9,9 +9,13 @@ allowed-tools: Bash Read Write Grep
 
 ## Arguments
 
-| Variable | Description |
+| Argument | Description |
 |----------|-------------|
-| `$instructions` | *(Optional)* Free text such as "credit @foo as reporter" or "patched in asc0.6.0". Values it gives override the ones you derive. |
+| `instructions` | *(Optional)* Free text such as "credit @foo as reporter" or "patched in asc0.6.0". Values it gives override the ones you derive. |
+
+Values received for this invocation (an empty value means the argument was not given):
+
+- instructions: $instructions
 
 ---
 
@@ -75,7 +79,7 @@ Re-check every technical claim in the code. The advisory may contain nothing you
     anything with quotes or spaces, without putting it in a command, and name the skipped row in the closing reminder.
     Keep the versions newer than `LATEST_RELEASE`, comparing each pair with `printf '%s\n' '<a>' '<b>' | sort -V`,
     never by eye.
-  - **Fix release.** The one `$instructions` names, or else the first tag that contains the fix.
+  - **Fix release.** The one `instructions` names, or else the first tag that contains the fix.
   - **Upper bound**, in the format of the existing `ADVISORIES` rows (e.g. `>= asc0.3.0, <=asc0.5.24`):
     - fix release known: `>= <first>, < <fix release>`;
     - fix release unknown and no planned releases: `>= <first>, <= <LATEST_RELEASE>`;
@@ -102,7 +106,7 @@ Re-check every technical claim in the code. The advisory may contain nothing you
   It prints one line, `<score> <severity>` (e.g. `7.7 High`); use the score and severity verbatim. If it prints
   `ERROR: …`, fix the vector and run it again. Never compute a score by hand.
 - **CWEs.**
-- **Credits.** Only GitHub logins stated in the session or in `$instructions`. Never guess a login from a name or an
+- **Credits.** Only GitHub logins stated in the session or in `instructions`. Never guess a login from a name or an
   email address.
 
 ---

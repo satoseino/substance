@@ -193,6 +193,20 @@ It is deliberately not named `.claude/`, so Claude Code does not also load these
 
 Skills live in `claude-plugin/skills/<skill-name>/SKILL.md`. Skill folder names and frontmatter `name` carry no prefix; the plugin supplies `sei:`. One skill refers to another by its qualified `sei:<skill-name>`. Each `SKILL.md` begins with YAML front matter (`name`, `description`, `allowed-tools`, etc.) followed by the instruction body.
 
+A skill that declares `arguments` refers to them by bare name in its body (`` `focus_prompt` ``), never as `$name`.
+Claude Code replaces every declared `$name` anywhere in the body with its value, and an omitted argument becomes an
+empty string, so an optional argument would leave empty backticks in the instructions. Each declared argument appears
+as `$name` exactly once, in a list right after the arguments table (as in `specs-review-loop/SKILL.md`):
+
+```markdown
+Values received for this invocation (an empty value means the argument was not given):
+
+- focus_prompt: $focus_prompt
+```
+
+Commands and templates use a `<name>` placeholder plus an instruction to replace it with the value (e.g.
+`preflight "<spec_path>"`). `test/plugin_manifest.sh` enforces this.
+
 ## Testing
 
 The repo's shell code is tested with [bats-core](https://github.com/bats-core/bats-core),
@@ -218,8 +232,8 @@ Conventions:
 - Every other test file is named after what it tests and builds any repo paths from `$SUBSTANCE_DIR`:
   - `set_up.sh`: `set-up.sh`. It pins the prefix with `SEI_WORK_MODE` and must keep `pre-commit` off `PATH` via
     `use_path_without_gh`, so it never touches `.git/hooks`.
-  - `plugin_manifest.sh`: the marketplace and plugin manifests (with `jq`), and that each skill's frontmatter `name`
-    matches its folder.
+  - `plugin_manifest.sh`: the marketplace and plugin manifests (with `jq`), that each skill's frontmatter `name`
+    matches its folder, and that each declared skill argument appears as `$name` only in its "Values received" list.
   - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
   - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
   - `nvim_rex.sh`: the Rex yank forwarding in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from

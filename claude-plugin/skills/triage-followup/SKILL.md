@@ -9,11 +9,11 @@ allowed-tools: Bash Read Grep
 
 ## Arguments
 
-| Variable | Description |
+| Argument | Description |
 |----------|-------------|
-| `$triage_report` | *(Required)* Path of the Markdown report written by `sei:security-triage`, relative to CWD or absolute. Must end in `.md`. |
-| `$spec_paths` | *(Required)* One or more fix spec paths separated by ` ;; `, relative to CWD or absolute. The last item needs no trailing `;;`. Or exactly `no-fix-spec` when the default branch already fixes the flaw and no spec was written (see "No-fix-spec mode"). |
-| `$focus_prompt` | *(Optional)* The user's decisions, which override what this skill derives: e.g. the fix release and its expected timing, an accepted or changed CVSS vector or CWEs, scope decisions, and tone or credit instructions. |
+| `triage_report` | *(Required)* Path of the Markdown report written by `sei:security-triage`, relative to CWD or absolute. Must end in `.md`. |
+| `spec_paths` | *(Required)* One or more fix spec paths separated by ` ;; `, relative to CWD or absolute. The last item needs no trailing `;;`. Or exactly `no-fix-spec` when the default branch already fixes the flaw and no spec was written (see "No-fix-spec mode"). |
+| `focus_prompt` | *(Optional)* The user's decisions, which override what this skill derives: e.g. the fix release and its expected timing, an accepted or changed CVSS vector or CWEs, scope decisions, and tone or credit instructions. |
 
 Values received for this invocation (an empty value means the argument was not given):
 
@@ -25,13 +25,13 @@ Values received for this invocation (an empty value means the argument was not g
 
 Stop and tell the user, before reading anything else, if any of the following holds:
 
-- `$triage_report` or `$spec_paths` is missing. Name each one that is absent.
-- `$triage_report` does not end in `.md`, or is not a regular file (`Bash` `test -f`).
-- After splitting `$spec_paths` on `;;` and trimming whitespace, any item is empty or is not a regular file
-  (`test -f`). Name every offending path. Skip this check when `$spec_paths`, with leading and trailing whitespace
+- `triage_report` or `spec_paths` is missing. Name each one that is absent.
+- `triage_report` does not end in `.md`, or is not a regular file (`Bash` `test -f`).
+- After splitting `spec_paths` on `;;` and trimming whitespace, any item is empty or is not a regular file
+  (`test -f`). Name every offending path. Skip this check when `spec_paths`, with leading and trailing whitespace
   trimmed, is exactly `no-fix-spec`. That is the no-fix-spec mode, and it accepts no other item next to it.
-- `$focus_prompt` starts with `;;` or looks like a spec file path. Both are signs that the arguments were mis-quoted
-  and `$spec_paths` was cut short.
+- `focus_prompt` starts with `;;` or looks like a spec file path. Both are signs that the arguments were mis-quoted
+  and `spec_paths` was cut short.
 
 If a path, or a parent directory in it, is a symlink, resolve it with `readlink -f` and use the resolved path for the
 check and for reading.
@@ -46,7 +46,7 @@ itself, in its closing summary.
 
 ### No-fix-spec mode
 
-When `$spec_paths` is `no-fix-spec`, the fix is the commit the report names, not a spec. Before going on, check that:
+When `spec_paths` is `no-fix-spec`, the fix is the commit the report names, not a spec. Before going on, check that:
 
 - the report's `## Affected versions` says the default branch fixes the flaw, and ends with a `Fixing commit:` line;
 - the value on that line is 7 to 40 lowercase hex characters;
