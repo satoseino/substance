@@ -1,12 +1,13 @@
 # Claude Code skills for PR-based development
 
-Claude Code skills that cover a pull request's life, from the end of a design conversation to the follow-up review
+Claude Code skills that cover a pull request's life, from the design conversation to the follow-up review
 after the author pushes fixes. They are in daily use, and their bundled scripts are tested with bats in CI.
 
 ## The workflow
 
 ```text
- design conversation
+ /sei:design-spec
+   (design, no writes)
         │
         ▼
  /sei:write-specs ───► /sei:specs-review-loop ───► /sei:implement-spec ───► /sei:pr-message
@@ -45,6 +46,7 @@ implemented, and later used as the yardstick in the PR review.
 
 | Skill | What it does | Invocation |
 |---|---|---|
+| [`design-spec`](skills/design-spec/SKILL.md) | Designs a change with you from the code, writes nothing, and when every decision is final, lists the specs in implementation order as a `/sei:write-specs` invocation with `TODO-path` placeholders. | `/sei:design-spec ["<context>"]` |
 | [`write-specs`](skills/write-specs/SKILL.md) | Turns the decisions in the current conversation into one or more Markdown specs with file:line-cited changes, acceptance criteria and a files-to-change table. Never overwrites an existing file. | `/sei:write-specs "<path> :: <topic> ;; ..." "<shared instructions>"` |
 | [`specs-review-loop`](skills/specs-review-loop/SKILL.md) | Reviews specs against themselves, each other, the current code and the session's decisions; fixes what has a clear fix, and stops on a clean round, a question for you, or the round cap. | `/sei:specs-review-loop <rounds> "<spec> ;; ..." [focus]` |
 | [`implement-spec`](skills/implement-spec/SKILL.md) | Implements a spec on the current branch, committing as it goes. Refuses to run on the default branch (or `main`/`master`), on a detached HEAD, or with a dirty tree. | `/sei:implement-spec <spec> [focus]` |
@@ -122,7 +124,7 @@ namespace, which a lone skill folder does not get.
 | `security-triage` | `git`; `gh` >= 2.81.0, authenticated to github.com; `jq` | Must run from a clone with a remote on the advisory's github.com repository; the advisory must be in state `triage`; reads only (GitHub GETs, no git ref changes) |
 | `draft-advisory` | `git`; `gh` >= 2.81.0, authenticated to github.com, with permission to create advisories on the repo; `jq` | Exactly one remote, on github.com; the latest release tag fetched locally (`git fetch --tags`); never accepts or edits an existing advisory, and makes one `POST` per invocation |
 | `triage-followup` | `git`; no `gh` | Run from a clone of the advisory's repository, for the permalink checks against local tags; reads local files only (the triage report and the specs, or the fixing commit with `no-fix-spec`) and writes nothing |
-| `write-specs`, `specs-review-loop`, `pr-message`, `pr-comment`, `session-file` | none | — |
+| `design-spec`, `write-specs`, `specs-review-loop`, `pr-message`, `pr-comment`, `session-file` | none | — |
 
 - Bundled scripts run with the first `bash` on `PATH` and are tested on Bash 3.2 (stock macOS `/bin/bash`) and Bash 5.
   They also use `cat`, `sed`, `tr`, `awk`, `grep`, `sort`, `head`, `mktemp`, `rm`, `dirname` and `readlink -f`.
