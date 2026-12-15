@@ -11,7 +11,7 @@ allowed-tools: Read Grep Glob Bash
 
 | Variable | Description |
 |----------|-------------|
-| `$context` | *(Optional)* Free text framing this session, e.g. "In this branched off session, we create technical spec for our engineers to fix this issue." |
+| `$context` | *(Optional)* Free text framing this session. |
 
 If `$context` is given, treat it as the user's own framing of the session. If it is absent, take the framing from the
 conversation so far.
@@ -49,17 +49,17 @@ mid-conversation.
 - If the user asks in plain words for the specs to be written, do not write them. Tell the user to invoke
   `/sei:write-specs` with the handoff line instead (produce the handoff first if the design is ready, see below).
 
-These rules hold even though this skill's frontmatter does not pre-approve `Write` or `Edit`: tool permissions do not
-enforce them, so follow them yourself.
+Nothing enforces these rules for you: permission prompts may be off, and `allowed-tools` never blocks a tool. Follow
+them yourself.
 
 ---
 
 ## Readiness gate
 
-Before declaring the design ready, check it for gaps and say what you checked (e.g. every call site of a changed
-interface, tests and docs that need updating, ordering between specs, edge cases the user raised).
+Before giving the handoff, check the design for gaps: e.g. every call site of a changed interface, tests and docs that
+need updating, ordering between specs, edge cases the user raised.
 
-- While any decision is pending or any gap is open, list each one and do not produce the handoff.
+- If the user asks for the handoff while a decision is pending or a gap is open, list what remains instead of giving it.
 - When none remain, say so in one line, then give the handoff.
 
 ---
