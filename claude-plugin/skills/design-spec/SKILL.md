@@ -9,14 +9,18 @@ allowed-tools: Read Grep Glob Bash
 
 ## Arguments
 
-| Variable | Description |
+| Argument | Description |
 |----------|-------------|
-| `$context` | *(Optional)* Free text framing this session. |
+| `context` | *(Optional)* Free text framing this session. |
 
-If `$context` is given, treat it as the user's own framing of the session. If it is absent, take the framing from the
+Values received for this invocation (an empty value means the argument was not given):
+
+- context: $context
+
+If `context` is given, treat it as the user's own framing of the session. If it is absent, take the framing from the
 conversation so far.
 
-Invoking this skill again mid-session, with or without `$context`, restates the rules below. It does not reset the
+Invoking this skill again mid-session, with or without `context`, restates the rules below. It does not reset the
 decisions made so far.
 
 ---
@@ -72,15 +76,19 @@ When the design is ready, output, in this order:
    point in the order (e.g. it introduces an interface a later spec uses).
 2. A ready-to-fill `sei:write-specs` invocation in a fenced code block, in that skill's argument format: one
    `<path> :: <topic>` item per spec, separated by ` ;; `, with a `TODO-path` placeholder in each path slot, in
-   implementation order, followed by a drafted shared-instructions argument that states the decisions which cut across
-   all specs. For example:
+   implementation order, and nothing else. For example:
 
    ```text
-   /sei:write-specs "TODO-path :: <topic 1> ;; TODO-path :: <topic 2>" "<shared instructions>"
+   /sei:write-specs "TODO-path :: <topic 1> ;; TODO-path :: <topic 2>"
    ```
 
-   Claude Code splits skill arguments with shell-style quoting, and `sei:write-specs` splits the first argument on
-   `;;` and `::`. So keep double quotes out of every topic and out of the shared instructions; quote wording with
-   single quotes or backticks instead. Keep `;;` and `::` out of every topic.
+   The decisions stay in the conversation, which `sei:write-specs` reads; restating them in the command would duplicate
+   them. The user may append a shared-instructions argument by hand.
+
+   Each topic is a short label of a few words, just enough to tell the specs apart, with no citations or decision
+   detail.
+
+   Claude Code splits skill arguments with shell-style quoting, and `sei:write-specs` splits the argument on `;;` and
+   `::`. So keep double quotes, `;;` and `::` out of every topic.
 
 Then stop and wait. The user fills in the paths and invokes it.

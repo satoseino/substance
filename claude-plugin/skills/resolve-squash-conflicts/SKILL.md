@@ -9,28 +9,32 @@ allowed-tools: Bash Read Write Edit Grep
 
 ## Arguments
 
-| Variable | Description |
+| Argument | Description |
 |----------|-------------|
-| `$old_pr` | Number of the squash-merged PR whose head branch was this branch's former base. A positive integer, no `#`. |
+| `old_pr` | Number of the squash-merged PR whose head branch was this branch's former base. A positive integer, no `#`. |
 
-**`$old_pr` is required.** If missing, stop and tell the user before doing anything else.
+Values received for this invocation (an empty value means the argument was not given):
+
+- old_pr: $old_pr
+
+**`old_pr` is required.** If missing, stop and tell the user before doing anything else.
 
 ## Background
 
 The current branch (call it the *stacked branch*) was branched from the head branch of PR
-`$old_pr` (the *old base*) and carries the original, unsquashed old-base commits plus its own
-commits. PR `$old_pr` has since been squash-merged into the merge target, its branch deleted,
+`old_pr` (the *old base*) and carries the original, unsquashed old-base commits plus its own
+commits. PR `old_pr` has since been squash-merged into the merge target, its branch deleted,
 and the user has started `git merge <target>` locally. Git sees the original old-base commits
 and the squash commit as unrelated changes to the same lines, which produces the conflicts.
 
 In this merge:
 
 - `HEAD` ("ours") — the stacked branch: original old-base content + the stacked branch's own changes.
-- `MERGE_HEAD` ("theirs") — the target: the squash commit of PR `$old_pr` (including any changes
+- `MERGE_HEAD` ("theirs") — the target: the squash commit of PR `old_pr` (including any changes
   pushed to the old base after the stacked branch forked from it, e.g. review fixes) + unrelated
   changes merged by others.
 
-`OLD_TIP` is PR `$old_pr`'s final head; `BASE` is the last old-base commit the stacked branch
+`OLD_TIP` is PR `old_pr`'s final head; `BASE` is the last old-base commit the stacked branch
 contains. The stacked branch's **own changes** — the only thing it should add on top of
 `MERGE_HEAD` — are `git diff $BASE HEAD`.
 
@@ -56,10 +60,10 @@ contains. The stacked branch's **own changes** — the only thing it should add 
 
 ## Pre-flight check
 
-Run via `Bash`:
+Run via `Bash`, replacing `<old_pr>` with the `old_pr` value:
 
 ```
-${CLAUDE_SKILL_DIR}/scripts/preflight "$old_pr"
+${CLAUDE_SKILL_DIR}/scripts/preflight "<old_pr>"
 ```
 
 Continue only if the first line of stdout is exactly `PREFLIGHT: PASS`; take `OLD_TIP`, `BASE`,
@@ -237,7 +241,7 @@ After each step, print one line of progress (e.g.
 
 Report to the user:
 
-- PR `$old_pr`, `OLD_TIP` and `BASE` (short SHAs), whether the fetch was needed, and the
+- PR `old_pr`, `OLD_TIP` and `BASE` (short SHAs), whether the fetch was needed, and the
   stacked branch's own commits.
 - One line per conflicted path: the conflict kind and how it was resolved (took target's
   version / took ours (target unchanged) / took ours/theirs per `inventory` / merged on `BASE`

@@ -63,3 +63,31 @@ skill_names_match_folders() { #@test
     fi
   done
 }
+
+# Claude Code substitutes every declared `$name` in a skill body, and an omitted
+# argument becomes an empty string, so each argument may appear as `$name` only
+# once: in the "Values received" list, where an empty value reads as "not given".
+skill_arguments_only_in_values_received() { #@test
+  local skill_md args name matches
+  local header='Values received for this invocation (an empty value means the argument was not given):'
+  for skill_md in "$SUBSTANCE_DIR"/claude-plugin/skills/*/SKILL.md; do
+    args=$(sed -n 's/^arguments:[[:space:]]*\[\(.*\)\][[:space:]]*$/\1/p' "$skill_md" | tr ',' ' ')
+    if [[ -z ${args// /} ]]; then
+      continue
+    fi
+
+    if ! grep -qxF -- "$header" "$skill_md"; then
+      echo "$skill_md: declares arguments but has no 'Values received' list" >&2
+      return 1
+    fi
+
+    for name in $args; do
+      matches=$(grep -nE "\\\$\\{?${name}([^A-Za-z0-9_]|\$)" "$skill_md" || true)
+      if [[ $matches != *":- $name: \$$name" || $(wc -l <<<"$matches") -ne 1 ]]; then
+        echo "$skill_md: \$$name must appear exactly once, as '- $name: \$$name'; found:" >&2
+        echo "${matches:-<none>}" >&2
+        return 1
+      fi
+    done
+  done
+}

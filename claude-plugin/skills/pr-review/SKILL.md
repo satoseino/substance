@@ -7,6 +7,15 @@ arguments: [subcommand]
 allowed-tools: Bash Read Write Edit Grep Skill
 ---
 
+Values received for this invocation (an empty value means the argument was not given):
+
+- subcommand: $subcommand
+- all arguments: $ARGUMENTS
+
+`all arguments` is the full argument string as typed. Split it with shell-style quoting (a quoted multi-word value is
+one argument). The first argument is `subcommand`; the rest are positional, in the order the subcommand's Arguments
+table below lists.
+
 ## Web Search
 
 If you are uncertain about a library, API, or technology referenced in the PR, look it up with
@@ -40,7 +49,7 @@ reports the details needed to act on.
 
 ## Subcommand: `start`
 
-When `$subcommand` is `start`:
+When `subcommand` is `start`:
 
 ### Arguments
 
@@ -219,7 +228,7 @@ Do not set `notes` in the report's front matter unless the user explicitly asks.
 
 ## Subcommand: `followup`
 
-When `$subcommand` is `followup`:
+When `subcommand` is `followup`:
 
 ### Arguments
 

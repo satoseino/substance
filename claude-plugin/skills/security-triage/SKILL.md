@@ -9,11 +9,11 @@ allowed-tools: Bash Read Write Grep
 
 ## Arguments
 
-| Variable | Description |
+| Argument | Description |
 |----------|-------------|
-| `$advisory_url` | *(Required)* The advisory's URL, e.g. `https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx`. |
-| `$report_file` | *(Required)* Path of the Markdown triage report to write, relative to CWD or absolute. Must end in `.md` and must not exist yet. |
-| `$focus_prompt` | *(Optional)* Additional context and instructions for this triage, e.g. a suspected duplicate, or a ref to check besides the reported version. See "Focus prompt" below. |
+| `advisory_url` | *(Required)* The advisory's URL, e.g. `https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx`. |
+| `report_file` | *(Required)* Path of the Markdown triage report to write, relative to CWD or absolute. Must end in `.md` and must not exist yet. |
+| `focus_prompt` | *(Optional)* Additional context and instructions for this triage, e.g. a suspected duplicate, or a ref to check besides the reported version. See "Focus prompt" below. |
 
 Values received for this invocation (an empty value means the argument was not given):
 
@@ -25,10 +25,10 @@ Values received for this invocation (an empty value means the argument was not g
 
 Stop and tell the user, without running anything else, if any of the following holds:
 
-- `$advisory_url` or `$report_file` is missing. Name each one that is absent.
-- `$report_file` does not end in `.md`. This usually means it was left out and the first word of `focus_prompt` took
+- `advisory_url` or `report_file` is missing. Name each one that is absent.
+- `report_file` does not end in `.md`. This usually means it was left out and the first word of `focus_prompt` took
   its place.
-- `$report_file` already exists. **Never overwrite an existing report.** Resolve the path first (if it, or a parent
+- `report_file` already exists. **Never overwrite an existing report.** Resolve the path first (if it, or a parent
   directory in it, is a symlink, use `readlink -f`, and use the resolved path for both this check and the eventual
   write), then check it with `Bash` `test -e`.
 
@@ -36,7 +36,7 @@ Stop and tell the user, without running anything else, if any of the following h
 
 ## Focus prompt
 
-If `$focus_prompt` is absent, triage with no extra emphasis. If it is present, it shapes the whole run:
+If `focus_prompt` is absent, triage with no extra emphasis. If it is present, it shapes the whole run:
 
 - **Instructions in it are followed.** These cover the refs to check (e.g. "check whether it still reproduces on
   `main`"), the parts of the report to concentrate on, and the questions to answer. Where they conflict with this
@@ -68,10 +68,10 @@ for testing.
 
 ## Fetch the report
 
-Run via `Bash`, substituting `$advisory_url`:
+Run via `Bash`, replacing `<advisory_url>` with the `advisory_url` value:
 
 ```bash
-result=$(${CLAUDE_SKILL_DIR}/scripts/fetch-report "$advisory_url")
+result=$(${CLAUDE_SKILL_DIR}/scripts/fetch-report "<advisory_url>")
 echo "$result"
 ```
 
@@ -186,7 +186,7 @@ Choose exactly one:
 
 ## Report
 
-`Write` the report to `$report_file`, creating parent folders first with `mkdir -p`. Do not print it in the
+`Write` the report to `report_file`, creating parent folders first with `mkdir -p`. Do not print it in the
 conversation: the user reads the file, and the closing summary carries what the conversation needs. Sections, in
 order:
 
@@ -250,12 +250,12 @@ End every run with a short summary. Start it with:
 Then the next steps:
 
 - For `Valid` / `Valid with corrections`: accept the report on the advisory page ("Accept and open as draft"), apply the
-  advisory field corrections, then `/branch` and write the fix spec from `$report_file`. Once the fix spec is written,
-  run `/sei:triage-followup $report_file "<spec> ;; ..."` for the reporter reply and advisory text.
+  advisory field corrections, then `/branch` and write the fix spec from `report_file`. Once the fix spec is written,
+  run `/sei:triage-followup <report_file> "<spec> ;; ..."` for the reporter reply and advisory text.
 - For `Valid` / `Valid with corrections` when the default branch already fixes the flaw but no release contains the
   fix yet, and no other advisory covers it: say that no fix spec is needed. Give the fixing commit and the patched
   version from the report's field corrections. The remaining steps are to accept the report, run
-  `/sei:triage-followup $report_file no-fix-spec` for the reporter reply and advisory text, and publish the advisory
+  `/sei:triage-followup <report_file> no-fix-spec` for the reporter reply and advisory text, and publish the advisory
   once that release ships.
 - For `Duplicate of <GHSA>`, `Not a vulnerability` or `Needs more information`: a draft comment for the user to post on
   the advisory page (there is no comments API), then close the advisory or wait for the reporter, as fits. Print the
