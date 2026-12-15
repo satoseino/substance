@@ -1,8 +1,8 @@
 ---
 name: write-specs
-description: "Write one or more technical spec files as Markdown, at caller-specified paths, using context already established in this session (typically invoked at the end of a design/planning conversation). Takes a path-to-topic mapping plus a shared prompt of overall instructions."
+description: "Write one or more technical spec files as Markdown, at caller-specified paths, using context already established in this session (typically invoked at the end of a design/planning conversation). Takes a path-to-topic mapping plus an optional shared prompt of overall instructions."
 disable-model-invocation: true
-argument-hint: "<path_mapping> <prompt>"
+argument-hint: "<path_mapping> [prompt]"
 arguments: [path_mapping, prompt]
 allowed-tools: Bash Read Write Edit Grep
 ---
@@ -12,13 +12,15 @@ allowed-tools: Bash Read Write Edit Grep
 | Variable | Description |
 |----------|-------------|
 | `$path_mapping` | One or more items separated by `;;`. Each item is `local_file_path :: topic` — the output path for that spec, and a short label for what it covers. The last item does not need a trailing `;;`. |
-| `$prompt` | Plain-language "overall instructions" that apply to every spec being written — e.g. a technical decision just finalized, shared constraints, or context that cuts across all paths. |
+| `$prompt` | *(Optional)* Plain-language "overall instructions" that apply to every spec being written — e.g. a technical decision just finalized, shared constraints, or context that cuts across all paths. |
 
-**Both arguments are required.** If either is missing, stop and tell the user which is absent before doing anything else.
+**`$path_mapping` is required.** If it is missing, stop and tell the user before doing anything else.
+
+When `$prompt` is given and conflicts with the conversation, `$prompt` wins: it is the user's latest word, often an answer to a last question before writing.
 
 ### How to read `topic`
 
-This skill is invoked at the end of a back-and-forth design/planning conversation, after decisions are finalized and gaps are filled — not cold. Each `topic` is a short pointer back into *this session's own established context*, not a self-contained spec of what to write. Before writing any spec, resolve each `topic` against the conversation that led up to this invocation: what was decided, what problem was being solved, what the agreed-upon approach was. Combine that with `$prompt`'s shared instructions. Do not treat `topic` as the entirety of what the spec should say.
+This skill is invoked at the end of a back-and-forth design/planning conversation, after decisions are finalized and gaps are filled — not cold. Each `topic` is a short pointer back into *this session's own established context*, not a self-contained spec of what to write. Before writing any spec, resolve each `topic` against the conversation that led up to this invocation: what was decided, what problem was being solved, what the agreed-upon approach was. Combine that with `$prompt`'s shared instructions, if given. Do not treat `topic` as the entirety of what the spec should say.
 
 **Never overwrite an existing spec.** Before any research or exploration begins, parse `$path_mapping` into `(local_file_path, topic)` pairs and check every `local_file_path` (e.g. via `Bash test -e`, or `Read`). If any already exists, stop immediately and tell the user which path(s) already have a spec — do not write any file, even the ones that don't yet exist.
 
@@ -39,7 +41,7 @@ This skill is invoked at the end of a back-and-forth design/planning conversatio
 
 ### 1. Understand the topic
 
-Resolve this pair's `topic` against the conversation that led up to this invocation, and combine that with `$prompt`. Identify:
+Resolve this pair's `topic` against the conversation that led up to this invocation, and combine that with `$prompt`, if given. Identify:
 - The area of the codebase it concerns (frontend, backend service, route, MCP tool, model, etc.).
 - Whether it is a bug fix, refactor, new feature, or cleanup.
 - Any specific files, functions, or patterns already discussed, and any decisions already finalized.
@@ -133,7 +135,7 @@ Omit this section for trivial or fully-isolated changes.>
 - Every proposed change must explain both *what* and *why*.
 - Acceptance criteria must be independently verifiable — no "code is clean" or "looks good".
 - The Files to Change table must be complete: if a file will need touching (including tests), it must appear in the table.
-- Do not propose changes beyond what this pair's `topic` (as resolved against session context) and the shared `$prompt` ask for. If you notice adjacent issues, mention them briefly at the end of the spec file as "Out of scope / follow-up" rather than expanding the spec.
+- Do not propose changes beyond what this pair's `topic` (as resolved against session context) and the shared `$prompt`, if given, ask for. If you notice adjacent issues, mention them briefly at the end of the spec file as "Out of scope / follow-up" rather than expanding the spec.
 
 ---
 

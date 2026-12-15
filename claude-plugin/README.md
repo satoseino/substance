@@ -47,7 +47,7 @@ implemented, and later used as the yardstick in the PR review.
 | Skill | What it does | Invocation |
 |---|---|---|
 | [`design-spec`](skills/design-spec/SKILL.md) | Designs a change with you from the code, writes nothing, and when every decision is final, lists the specs in implementation order as a `/sei:write-specs` invocation with `TODO-path` placeholders. | `/sei:design-spec ["<context>"]` |
-| [`write-specs`](skills/write-specs/SKILL.md) | Turns the decisions in the current conversation into one or more Markdown specs with file:line-cited changes, acceptance criteria and a files-to-change table. Never overwrites an existing file. | `/sei:write-specs "<path> :: <topic> ;; ..." "<shared instructions>"` |
+| [`write-specs`](skills/write-specs/SKILL.md) | Turns the decisions in the current conversation into one or more Markdown specs with file:line-cited changes, acceptance criteria and a files-to-change table. Never overwrites an existing file. | `/sei:write-specs "<path> :: <topic> ;; ..." ["<shared instructions>"]` |
 | [`specs-review-loop`](skills/specs-review-loop/SKILL.md) | Reviews specs against themselves, each other, the current code and the session's decisions; fixes what has a clear fix, and stops on a clean round, a question for you, or the round cap. | `/sei:specs-review-loop <rounds> "<spec> ;; ..." [focus]` |
 | [`implement-spec`](skills/implement-spec/SKILL.md) | Implements a spec on the current branch, committing as it goes. Refuses to run on the default branch (or `main`/`master`), on a detached HEAD, or with a dirty tree. | `/sei:implement-spec <spec> [focus]` |
 | [`pr-message`](skills/pr-message/SKILL.md) | Writes a PR title and description from the conversation, ready for `/copy`. | `/sei:pr-message` |
