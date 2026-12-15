@@ -79,4 +79,8 @@ When the design is ready, output, in this order:
    /sei:write-specs "TODO-path :: <topic 1> ;; TODO-path :: <topic 2>" "<shared instructions>"
    ```
 
+   Claude Code splits skill arguments with shell-style quoting, and `sei:write-specs` splits the first argument on
+   `;;` and `::`. So keep double quotes out of every topic and out of the shared instructions; quote wording with
+   single quotes or backticks instead. Keep `;;` and `::` out of every topic.
+
 Then stop and wait. The user fills in the paths and invokes it.
