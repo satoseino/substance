@@ -135,7 +135,7 @@ Omit this section for trivial or fully-isolated changes.>
 - Every proposed change must explain both *what* and *why*.
 - Acceptance criteria must be independently verifiable — no "code is clean" or "looks good".
 - The Files to Change table must be complete: if a file will need touching (including tests), it must appear in the table.
-- Do not propose changes beyond what this pair's `topic` (as resolved against session context) and the shared `$prompt`, if given, ask for. If you notice adjacent issues, mention them briefly at the end of the spec file as "Out of scope / follow-up" rather than expanding the spec.
+- Do not propose changes beyond what this pair's `topic` (as resolved against session context) and any shared `$prompt` ask for. If you notice adjacent issues, mention them briefly at the end of the spec file as "Out of scope / follow-up" rather than expanding the spec.
 
 ---
 
