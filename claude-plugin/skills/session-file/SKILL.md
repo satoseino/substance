@@ -19,7 +19,7 @@ Values received for this invocation (an empty value means the argument was not g
 - subcommand: $subcommand
 - path: $path
 
-**Both arguments are required.** If either is missing, stop and tell the user which is absent before doing anything else.
+**Both arguments are required.** If either is missing, stop and tell the user which is absent before doing anything else. Trim whitespace around both, and use the trimmed values throughout.
 
 ---
 

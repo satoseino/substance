@@ -11,7 +11,7 @@ allowed-tools: Bash Read Write Edit Grep
 
 | Argument | Description |
 |----------|-------------|
-| `path_mapping` | One or more items separated by `;;`. Each item is `local_file_path :: topic` — the output path for that spec, and a short label for what it covers. The last item does not need a trailing `;;`. |
+| `path_mapping` | One or more items separated by ` ;; `. Each item is `local_file_path :: topic` — the output path for that spec, and a short label for what it covers. The last item does not need a trailing `;;`. |
 | `prompt` | *(Optional)* Plain-language "overall instructions" that apply to every spec being written — e.g. a technical decision just finalized, shared constraints, or context that cuts across all paths. |
 
 Values received for this invocation (an empty value means the argument was not given):
@@ -27,7 +27,9 @@ When `prompt` is given and conflicts with the conversation, `prompt` wins: it is
 
 This skill is invoked at the end of a back-and-forth design/planning conversation, after decisions are finalized and gaps are filled — not cold. Each `topic` is a short pointer back into *this session's own established context*, not a self-contained spec of what to write. Before writing any spec, resolve each `topic` against the conversation that led up to this invocation: what was decided, what problem was being solved, what the agreed-upon approach was. Combine that with `prompt`'s shared instructions, if given. Do not treat `topic` as the entirety of what the spec should say.
 
-**Never overwrite an existing spec.** Before any research or exploration begins, parse `path_mapping` into `(local_file_path, topic)` pairs and check every `local_file_path` (e.g. via `Bash test -e`, or `Read`). If any already exists, stop immediately and tell the user which path(s) already have a spec — do not write any file, even the ones that don't yet exist.
+**Parse `path_mapping` first.** Split it on `;;`, split each item on `::`, and trim whitespace around every item, `local_file_path` and `topic`. Stop and tell the user, naming every offending item, if any item is empty, does not contain exactly one `::`, or has an empty `local_file_path` or `topic`.
+
+**Never overwrite an existing spec.** Before any research or exploration begins, take the `(local_file_path, topic)` pairs parsed above and check every `local_file_path` (e.g. via `Bash test -e`, or `Read`). If any already exists, stop immediately and tell the user which path(s) already have a spec — do not write any file, even the ones that don't yet exist.
 
 **Symlinked destinations.** If `local_file_path` — or a parent directory in its path — is a symlink, resolve it (e.g. `readlink -f`) and use the resolved path for both the existence check above and the eventual write. A symlinked destination is not a separate project to investigate — just follow the link and write there like any other target.
 

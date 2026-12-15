@@ -23,6 +23,8 @@ Values received for this invocation (an empty value means the argument was not g
 
 ### Argument checks — before anything else
 
+Trim whitespace around `report_file` before any check, and use the trimmed path throughout.
+
 Stop and tell the user, without running anything else, if any of the following holds:
 
 - `advisory_url` or `report_file` is missing. Name each one that is absent.
