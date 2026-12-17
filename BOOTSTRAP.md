@@ -73,6 +73,7 @@ Set the following in Rex for Mac's settings, since they don't live in the repo:
 - Terminal > Typography > Advanced font settings: disable Ligatures, enable Font smoothing.
 - Terminal > Keyboard: Option key → Alt (left). NeoVim's `<A-k>`, `<A-h>` and `<A-n>` mappings depend on it.
 - Terminal > Shell: leave the startup command empty; the login shell is already `/usr/local/bin/bash`.
+- Interface > Panes > Customize panes > Splits & Focus: turn off "Autobalance splits"—this is for the `claudecode.nvim` plugin.
 - Interface > Quick Terminal: shortcut `alt+f9`.
 - Interface > Quick Terminal > Customize Quick Terminal: pinned top, height 70%.
   Don't rename its `quick-terminal` session—`rt` and `rn` reserve that label for the quick terminal.
