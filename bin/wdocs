@@ -203,6 +203,13 @@ EOF
     fi
 
     if ! kill -0 "$pid" 2>/dev/null; then
+      # A simultaneous call may have started a server first and taken the port. Any server on it will do.
+      servers=$(_list_servers) || break
+
+      if [[ $'\n'"$servers"$'\n' == *" $port"$'\n'* ]]; then
+        return 0
+      fi
+
       reason="exited at startup"
 
       break

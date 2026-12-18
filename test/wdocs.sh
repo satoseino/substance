@@ -43,6 +43,7 @@ teardown() {
 # or nothing if it never listens. It then becomes a `sleep` with the same PID,
 # which ends by itself if teardown never runs. FAKE_SERVER_MODE is one of:
 # - fail: log an error and exit at startup.
+# - lose: exit at startup because another server, started meanwhile, has the port.
 # - silent: stay alive, but never listen.
 # - stubborn: ignore SIGTERM.
 _install_fake_server() {
@@ -57,6 +58,14 @@ done
 case "${FAKE_SERVER_MODE:-}" in
 fail)
   echo "fake server error" >&2
+  exit 1
+  ;;
+lose)
+  FAKE_SERVER_MODE="" "$0" "$@" &
+  while [[ ! -s "$FAKE_SERVERS/$!" ]]; do
+    sleep 0.05
+  done
+  echo "address already in use" >&2
   exit 1
   ;;
 silent)
@@ -230,6 +239,16 @@ up_shows_log_when_server_exits() { #@test
   assert_failure 1
   assert_output --partial "exited at startup"
   assert_output --partial "fake server error"
+}
+
+up_succeeds_when_simultaneous_call_wins() { #@test
+  export TOOLKIT_SERVE_MD_PORT=18091 FAKE_SERVER_MODE=lose
+
+  run_wdocs server up
+
+  assert_success
+  assert_output ""
+  assert_server_count 1
 }
 
 up_stops_server_that_never_listens() { #@test
