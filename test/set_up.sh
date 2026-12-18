@@ -19,11 +19,24 @@ setup() {
   mkdir -p "$HOME"
 
   # Deterministic prefix, independent of the host's hostname.
-  export SEI_WORK_MODE=sei
+  # use_path_without_gh links this fake, so it must come first.
+  use_fake_hostname personal
 
   # Keeps pre-commit off PATH, so set-up.sh never writes to the real
   # .git/hooks.
   use_path_without_gh find ls mkdir ln unlink mv date touch hostname chmod sort
+}
+
+# use_fake_hostname NAME
+# Make `hostname` print NAME. Call again to change the name.
+use_fake_hostname() {
+  local bin_dir="$BATS_TEST_TMPDIR/fake-hostname-bin"
+  mkdir -p "$bin_dir"
+  printf '#!/usr/bin/env bash\necho %q\n' "$1" >"$bin_dir/hostname"
+  chmod +x "$bin_dir/hostname"
+  if [[ ":$PATH:" != *":$bin_dir:"* ]]; then
+    export PATH="$bin_dir:$PATH"
+  fi
 }
 
 # assert_links_to LINK TARGET
@@ -82,7 +95,7 @@ fresh_install() { #@test
 }
 
 fedora_adds_tmux() { #@test
-  export SEI_WORK_MODE=fedora
+  use_fake_hostname fedora
 
   run --separate-stderr "$SCRIPT"
 

@@ -230,7 +230,7 @@ Conventions:
 - A skill script's tests go in `<skill-prefix>_<script>.sh` (e.g. `pr_review_verify_sha.sh`) and build script paths from
   `$SKILLS_DIR` (set by `test/setup_suite.bash`), e.g. `"$SKILLS_DIR/pr-review/scripts/verify-sha"`.
 - Every other test file is named after what it tests and builds any repo paths from `$SUBSTANCE_DIR`:
-  - `set_up.sh`: `set-up.sh`. It pins the prefix with `SEI_WORK_MODE` and must keep `pre-commit` off `PATH` via
+  - `set_up.sh`: `set-up.sh`. It pins the prefix with a fake `hostname` and must keep `pre-commit` off `PATH` via
     `use_path_without_gh`, so it never touches `.git/hooks`.
   - `plugin_manifest.sh`: the marketplace and plugin manifests (with `jq`), that each skill's frontmatter `name`
     matches its folder, and that each declared skill argument appears as `$name` only in its "Values received" list.
