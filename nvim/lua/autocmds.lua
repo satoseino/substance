@@ -27,14 +27,22 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
--- For Markdown files, map "\\ll" to `toolkit-show-md`.
+-- For Markdown files, map "\\ll" to `wdocs open` on machines that set a Markdown
+-- server port, so that the page opens on the Rex client. Elsewhere, map it to
+-- `toolkit-show-md`.
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "markdown",
   callback = function()
     map("n", "\\ll", function()
       local curr_file = vim.fn.expand "%:p"
 
-      local out = vim.fn.system { "toolkit-show-md", curr_file }
+      local port = vim.env.TOOLKIT_SERVE_MD_PORT
+      local cmd = { "toolkit-show-md", curr_file }
+      if port and port ~= "" then
+        cmd = { "wdocs", "open", curr_file }
+      end
+
+      local out = vim.fn.system(cmd)
       if vim.v.shell_error ~= 0 then
         vim.notify(out, vim.log.levels.ERROR)
       end
