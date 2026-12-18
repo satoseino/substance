@@ -1,6 +1,7 @@
 _sei_wdocs::complete() {
   local -a opts
-  opts=("'-h  (Show help message)'" "'new (New docs tree)'" "'link  (Symlinks to existing tree)'")
+  opts=("'-h  (Show help message)'" "'new (New docs tree)'" "'link  (Symlinks to existing tree)'"
+    "'server  (Manage Markdown server)'" "'open  (Open file in browser)'")
 
   if ((COMP_CWORD == 1)) && [[ $2 == "" ]]; then
     compgen -V COMPREPLY -W "${opts[*]}"
@@ -11,7 +12,7 @@ _sei_wdocs::complete() {
 
     return 0
   elif ((COMP_CWORD == 1)); then
-    compgen -V COMPREPLY -W "new link" -- "$2"
+    compgen -V COMPREPLY -W "new link server open" -- "$2"
 
     return 0
   elif ((COMP_CWORD == 2)) && [[ ${COMP_WORDS[1]} == @(link|new) ]] && [[ $2 == @(-|-h) ]]; then
@@ -20,6 +21,24 @@ _sei_wdocs::complete() {
     return 0
   elif ((COMP_CWORD == 2)) && [[ ${COMP_WORDS[1]} == @(link|new) ]]; then
     compgen -V COMPREPLY -d -- "$2"
+
+    return 0
+  elif ((COMP_CWORD == 2)) && [[ ${COMP_WORDS[1]} == "server" ]]; then
+    compgen -V COMPREPLY -W "up down status -h" -- "$2"
+
+    return 0
+  elif ((COMP_CWORD == 3)) && [[ ${COMP_WORDS[1]} == "server" ]] && [[ ${COMP_WORDS[2]} == "down" ]]; then
+    compgen -V COMPREPLY -W "-p -h" -- "$2"
+
+    return 0
+  elif ((COMP_CWORD == 2)) && [[ ${COMP_WORDS[1]} == "open" ]] && [[ $2 == @(-|-h) ]]; then
+    COMPREPLY=("-h")
+
+    return 0
+  elif ((COMP_CWORD == 2)) && [[ ${COMP_WORDS[1]} == "open" ]]; then
+    # Quote special characters and append "/" to directories.
+    compopt -o filenames
+    compgen -V COMPREPLY -f -- "$2"
 
     return 0
   fi

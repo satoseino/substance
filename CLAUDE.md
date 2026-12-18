@@ -230,12 +230,14 @@ Conventions:
 - A skill script's tests go in `<skill-prefix>_<script>.sh` (e.g. `pr_review_verify_sha.sh`) and build script paths from
   `$SKILLS_DIR` (set by `test/setup_suite.bash`), e.g. `"$SKILLS_DIR/pr-review/scripts/verify-sha"`.
 - Every other test file is named after what it tests and builds any repo paths from `$SUBSTANCE_DIR`:
-  - `set_up.sh`: `set-up.sh`. It pins the prefix with `SEI_WORK_MODE` and must keep `pre-commit` off `PATH` via
+  - `set_up.sh`: `set-up.sh`. It pins the prefix with a fake `hostname` and must keep `pre-commit` off `PATH` via
     `use_path_without_gh`, so it never touches `.git/hooks`.
   - `plugin_manifest.sh`: the marketplace and plugin manifests (with `jq`), that each skill's frontmatter `name`
     matches its folder, and that each declared skill argument appears as `$name` only in its "Values received" list.
   - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
   - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
+  - `wdocs.sh`: `wdocs server` and `wdocs open`, with fake `toolkit-serve-md`, `lsof`, `rex` and browser commands. Close
+    fd 3 (`3>&-`) for any command that starts a fake server, or bats waits for the server to exit.
   - `nvim_rex.sh`: the Rex yank forwarding in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from
     `test/nvim/rex_cases.lua` (one `#@test` per case). Skips without Neovim 0.12+, or fails instead when
     `SEI_REQUIRE_NVIM=1`. CI installs Neovim and sets `SEI_REQUIRE_NVIM=1` in `bats-test` only.

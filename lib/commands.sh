@@ -6,7 +6,6 @@ _sei_module_set_commands=1
 
 source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/utils.sh"
 source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/it-shell.sh"
-source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/acmd.sh"
 
 subp() {
   git -C "$SEI_SUBSTANCE_DIR" pull
@@ -88,18 +87,6 @@ gtc() {
   go tool cover -html=${profile}
 }
 
-enter-work-mode() {
-  # Enter work mode in the current shell and all sub-processes.
-  # Current work mode env prefix is `ascd`.
-  SEI_WORK_MODE="ascd"
-
-  export SEI_WORK_MODE
-
-  sei::bash_post_init
-
-  acmd -d
-}
-
 sei-diff() {
   git diff --no-index "$1" "$2"
 }
@@ -129,6 +116,16 @@ daily-updates() {
 }
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
+  rsub() {
+    rt substance-workspace || return 1
+
+    rt -b substance || return 1
+
+    cd "$HOME/.config/substance" || return 1
+
+    rex window new substance-working-docs -c "$HOME/projects/substance-working-docs" >/dev/null || return 1
+  }
+
   ls-jdk() {
     /usr/libexec/java_home -V
   }

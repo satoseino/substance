@@ -84,6 +84,11 @@ _sei_acmd::build_cache() {
     _sei_acmd::scan_aliases_file "$profile_file" >>"$tmp_file"
   fi
 
+  # Holds several commands, none named after the file, so _sei_commands_list can't register them.
+  if [[ "$prefix" == @(sei|ascd) ]]; then
+    _sei_acmd::scan_functions_file "$SEI_SUBSTANCE_DIR/lib/ascd.sh" >>"$tmp_file"
+  fi
+
   local script
   for script in "$SEI_SUBSTANCE_DIR/bin/"*; do
     [[ -x "$script" ]] && _sei_acmd::scan_bin_script "$script" >>"$tmp_file"

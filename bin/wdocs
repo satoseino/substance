@@ -106,16 +106,359 @@ EOF
   ln -s "$1" .working-docs
 }
 
+# List the running toolkit-serve-md servers of the current user, one "PID PORT" per line.
+_list_servers() {
+  if ! type -P lsof >/dev/null; then
+    sei::log_error "lsof is not installed. It is needed to find running servers."
+
+    return 1
+  fi
+
+  # Linux truncates process names to 15 characters, so match on the first 15 of `toolkit-serve-md`.
+  # lsof exits with 1 when nothing matches.
+  local records
+  records=$(lsof -nP -a -u "$(id -u)" -c toolkit-serve-m -iTCP -sTCP:LISTEN -Fpn) || true
+
+  local line pid=""
+  local -A seen
+  while IFS= read -r line; do
+    case $line in
+    p*)
+      pid=${line#p}
+      ;;
+    n*)
+      local server="$pid ${line##*:}"
+
+      if [[ -z ${seen[$server]+x} ]]; then
+        seen[$server]=1
+        printf "%s\n" "$server"
+      fi
+      ;;
+    esac
+  done <<<"$records"
+}
+
+# Print the current time in microseconds.
+_now() {
+  printf "%s\n" "${EPOCHREALTIME//[!0-9]/}"
+}
+
+_server_up() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: wdocs server up [-h]
+
+Start toolkit-serve-md in the background on port $TOOLKIT_SERVE_MD_PORT, unless a server already listens on it.
+
+The server logs to ${XDG_STATE_HOME:-$HOME/.local/state}/wdocs/server-<port>.log.
+
+OPTIONS:
+    -h           Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# > 0)); then
+    sei::log_error "wdocs server up accepts no arguments"
+
+    return 1
+  fi
+
+  if ! type -P toolkit-serve-md >/dev/null; then
+    sei::log_error "toolkit-serve-md is not on PATH. Install or upgrade satoseino/tap/cli-toolkit."
+
+    return 1
+  fi
+
+  local port="${TOOLKIT_SERVE_MD_PORT:-}"
+  if [[ -z $port ]]; then
+    sei::log_error "TOOLKIT_SERVE_MD_PORT is not set"
+
+    return 1
+  fi
+
+  local servers
+  servers=$(_list_servers) || return 1
+
+  if [[ $'\n'"$servers"$'\n' == *" $port"$'\n'* ]]; then
+    return 0
+  fi
+
+  local log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wdocs"
+  local log="$log_dir/server-$port.log"
+  mkdir -p "$log_dir"
+
+  # Redirect all three streams: `vim.fn.system` waits until every inherited pipe is closed.
+  nohup toolkit-serve-md -port "$port" </dev/null >"$log" 2>&1 &
+
+  local pid=$! deadline reason="did not listen on port $port within 5 seconds"
+  deadline=$(($(_now) + 5000000))
+
+  while (($(_now) < deadline)); do
+    servers=$(_list_servers) || break
+
+    if [[ $'\n'"$servers"$'\n' == *$'\n'"$pid $port"$'\n'* ]]; then
+      return 0
+    fi
+
+    if ! kill -0 "$pid" 2>/dev/null; then
+      # A simultaneous call may have started a server first and taken the port. Any server on it will do.
+      servers=$(_list_servers) || break
+
+      if [[ $'\n'"$servers"$'\n' == *" $port"$'\n'* ]]; then
+        return 0
+      fi
+
+      reason="exited at startup"
+
+      break
+    fi
+
+    sleep 0.1
+  done
+
+  kill "$pid" 2>/dev/null || true
+  sei::log_error "toolkit-serve-md $reason. Its log ($log):" "$(<"$log")"
+
+  return 1
+}
+
+_server_down() {
+  local port="" opt OPTIND=1 OPTARG
+
+  while getopts ":hp:" opt; do
+    case $opt in
+    h)
+      cat <<'EOF'
+Usage: wdocs server down [-h] [-p PORT]
+
+Stop all running toolkit-serve-md servers of the current user, however they were started.
+
+OPTIONS:
+    -p PORT      Stop only the server on PORT
+    -h           Show this help message
+EOF
+
+      return 0
+      ;;
+    p)
+      port="$OPTARG"
+
+      if ! [[ $port =~ ^[0-9]+$ ]]; then
+        sei::log_error "PORT must be a number, got '$port'"
+
+        return 1
+      fi
+      ;;
+    :)
+      sei::log_error "Option -$OPTARG requires an argument"
+
+      return 1
+      ;;
+    *)
+      sei::log_error "Unknown option -$OPTARG"
+
+      return 1
+      ;;
+    esac
+  done
+  shift $((OPTIND - 1))
+
+  if (($# > 0)); then
+    sei::log_error "wdocs server down accepts no positional arguments"
+
+    return 1
+  fi
+
+  local servers server_pid server_port
+  servers=$(_list_servers) || return 1
+
+  local -a pids=()
+  while read -r server_pid server_port; do
+    if [[ -n $server_pid ]] && [[ -z $port || $server_port == "$port" ]]; then
+      pids+=("$server_pid")
+    fi
+  done <<<"$servers"
+
+  if ((${#pids[@]} == 0)); then
+    sei::log_info "No server to stop${port:+ on port $port}"
+
+    return 0
+  fi
+
+  # A server may exit on its own before it gets the signal.
+  kill "${pids[@]}" 2>/dev/null || true
+
+  local deadline pid
+  local -a remaining
+  deadline=$(($(_now) + 5000000))
+
+  while true; do
+    remaining=()
+    for pid in "${pids[@]}"; do
+      if kill -0 "$pid" 2>/dev/null; then
+        remaining+=("$pid")
+      fi
+    done
+
+    if ((${#remaining[@]} == 0)); then
+      return 0
+    fi
+
+    if (($(_now) >= deadline)); then
+      sei::log_error "Servers still running after 5 seconds, PID: ${remaining[*]}"
+
+      return 1
+    fi
+
+    sleep 0.1
+  done
+}
+
+_server_status() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: wdocs server status [-h]
+
+List the PID and port of every running toolkit-serve-md server of the current user.
+Return 1 if there is none.
+
+OPTIONS:
+    -h           Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# > 0)); then
+    sei::log_error "wdocs server status accepts no arguments"
+
+    return 1
+  fi
+
+  local servers pid port
+  servers=$(_list_servers) || return 1
+
+  if [[ -z $servers ]]; then
+    sei::log_info "No server is running"
+
+    return 1
+  fi
+
+  while read -r pid port; do
+    printf "PID %s, port %s\n" "$pid" "$port"
+  done <<<"$servers"
+}
+
+_server() {
+  if (($# == 0)) || [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: wdocs server [-h] COMMAND [OPTIONS]
+
+Manage the Markdown server toolkit-serve-md.
+
+COMMANDS:
+    up         Start the server on port $TOOLKIT_SERVE_MD_PORT if it is not running
+    down       Stop all servers, or only the one on a given port
+    status     List running servers
+
+OPTIONS:
+    -h         Show this help message
+EOF
+
+    return 0
+  fi
+
+  case $1 in
+  up)
+    shift 1
+
+    _server_up "$@"
+    ;;
+  down)
+    shift 1
+
+    _server_down "$@"
+    ;;
+  status)
+    shift 1
+
+    _server_status "$@"
+    ;;
+  *)
+    sei::log_error "Unknown command server ${1}."
+
+    return 1
+    ;;
+  esac
+}
+
+_open() {
+  if (($# == 0)) || [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: wdocs open [-h] FILE
+
+Open a Markdown file in the browser, served by toolkit-serve-md. Start the server if it is not running.
+
+In a Rex terminal, the page opens on the machine the Rex client runs on. Otherwise, it opens in $BROWSER,
+or the default browser if that is not set.
+
+ARGUMENTS:
+    FILE         Markdown file inside one of the folders in $TOOLKIT_SERVE_MD_ROOTS
+
+OPTIONS:
+    -h           Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# != 1)); then
+    sei::log_error "wdocs open requires exactly one positional argument FILE"
+
+    return 1
+  fi
+
+  if ! [[ -f "$1" ]]; then
+    sei::log_error "FILE $1 is not an existing regular file"
+
+    return 1
+  fi
+
+  # `set -e` stops the script if this fails.
+  _server_up
+
+  local path encoded_path url
+  path=$(readlink -f "$1")
+  # shellcheck disable=SC2016
+  encoded_path=$(jq -rn --arg p "$path" '$p | split("/") | map(@uri) | join("/")')
+  url="http://localhost:$TOOLKIT_SERVE_MD_PORT$encoded_path"
+
+  # Check REX_BLOCK first: Rex does not override an existing BROWSER.
+  if [[ -n ${REX_BLOCK:-} ]]; then
+    rex open "$url"
+  elif [[ -n ${BROWSER:-} ]]; then
+    "$BROWSER" "$url"
+  elif [[ $(uname -s) == Darwin ]]; then
+    open "$url"
+  else
+    xdg-open "$url"
+  fi
+}
+
 main() {
   if (($# == 0)) || [[ $1 == "-h" ]]; then
     cat <<'EOF'
 Usage: wdocs [-h] COMMAND [OPTIONS] [ARGUMENTS...]
 
-Scaffold a new working docs directory or symlink to an existing one.
+Scaffold a working docs directory, symlink to an existing one, or serve and open its documents in the browser.
 
 COMMANDS:
     new        Create a new working doc tree
     link       Create a symlink from .working-docs under cwd to target directory
+    server     Start, stop or list Markdown servers
+    open       Open a Markdown file in the browser through the server
 
 OPTIONS:
     -h         Show this help message
@@ -134,6 +477,16 @@ EOF
     shift 1
 
     _link "$@"
+    ;;
+  server)
+    shift 1
+
+    _server "$@"
+    ;;
+  open)
+    shift 1
+
+    _open "$@"
     ;;
   *)
     sei::log_error "Unknown command ${1}."

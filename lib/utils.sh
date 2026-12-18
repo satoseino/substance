@@ -39,8 +39,4 @@ sei::get_env_prefix() {
     __prefix_var=""
     ;;
   esac
-
-  if [[ -n "${SEI_WORK_MODE:+x}" ]]; then
-    __prefix_var="$SEI_WORK_MODE"
-  fi
 }
