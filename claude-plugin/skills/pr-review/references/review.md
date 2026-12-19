@@ -105,6 +105,9 @@ Compute `next_labels` from the findings you just wrote —
 you already know every label assigned. Take the highest-numbered label per severity tier
 (e.g. if `[C2]` and `[M1]` appear, C→3, M→2). Use 1 for any tier with no findings.
 
+`reviewed_sha` is the commit that passed the SHA check at the start of the review. `followup` uses it to see what changed
+since.
+
 Write a session manifest file to `<session_file>` (create parent directories with `mkdir -p` if needed):
 
 ```
@@ -112,6 +115,7 @@ Write a session manifest file to `<session_file>` (create parent directories wit
 load:
   - <spec_file — path relative to CWD>
   - <report_file — path relative to CWD>
+reviewed_sha: <full SHA of the reviewed commit>
 next_labels:
   C: <computed next Critical number>
   M: <computed next Major number>

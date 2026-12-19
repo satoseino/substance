@@ -4,6 +4,8 @@
 
 1. Read the session manifest at `<session_file>`. Parse its YAML front matter to extract:
    - `load:` — list of file paths relative to CWD
+   - `reviewed_sha:` — the commit the previous session reviewed. Manifests written by earlier versions of this skill
+     don't have it.
 
    Manifests written by earlier versions of this skill may also have a `base_branch:` key; ignore
    it. The base is fetched fresh in Step 2.
@@ -19,9 +21,10 @@
 
 Run `verify-sha` (see Scripts in `SKILL.md`) with the `pr_url` from Step 1. If it fails,
 **stop immediately and report the failure** to the user before proceeding further.
+Otherwise note the output of `git rev-parse HEAD`, needed in Step 4.
 
 Then run `fetch-pr-data` (see Scripts in `SKILL.md`) with the same `pr_url`. From the file it reports,
-parse `BASE_SHA`.
+parse `BASE_SHA` and `PR_MESSAGE`.
 
 ## Step 3 — Follow-Up Review
 
@@ -65,6 +68,10 @@ Run `git diff <BASE_SHA>...HEAD` with the `BASE_SHA` from Step 2.
 
 Use this diff as the primary source of changes for both review tracks below.
 
+If the manifest has a `reviewed_sha` and `git merge-base --is-ancestor <reviewed_sha> HEAD` succeeds, first run
+`git diff <reviewed_sha>..HEAD`. It shows what changed since the previous session, including anything merged in from the
+base branch. Otherwise (no `reviewed_sha`, or the branch was rebased or force-pushed), use only the full diff.
+
 ### Perform the review tracks
 
 Perform the following two review tracks **in order, completing the first before starting the second**:
@@ -77,6 +84,10 @@ Perform the following two review tracks **in order, completing the first before 
    - **Addressed:** the reviewer's concern is fully resolved.
    - **Partially addressed:** some but not all of the concern is resolved.
    - **Not addressed:** no substantive changes were made to address the concern.
+
+   Some findings ask for something other than a code change, e.g. a manual check or an updated PR message. Rate those
+   against what the comment asks for, using `PR_MESSAGE` and the author's replies as evidence. Never count a check as
+   done only because the code looks right.
 
    Use the author's replies, in the threads and in the section of plain comments, when rating. If the author disputes a
    finding instead of changing the code, the ratings above still apply; also note the author's reason and check whether
@@ -129,7 +140,12 @@ Update the report file and session manifest in place (they are the same files us
   label in its bold heading (e.g. `**[M1] N+1 query in loop** — …`). **Do not add the label
   to `changes_requested` yet** — that happens during the interactive walk-through (`triage.md`) below.
 
+Then make the rest of the report match its findings: the summary, the spec compliance ratings and evidence, and the
+recommendation. Leave no reference to a label whose finding was removed. Recommend "Approve" only if `changes_requested`
+is empty and no finding is untriaged.
+
 Update the session manifest file's front matter:
+- Set `reviewed_sha` to the commit noted in Step 2, adding the key if it is missing.
 - Update `next_labels`: for each tier where new findings were assigned, set the value to
   (highest label assigned for that tier) + 1. For tiers where no new findings were assigned,
   carry forward the existing value unchanged.
@@ -142,4 +158,5 @@ Otherwise, follow `triage.md`. The findings in scope are the **untriaged** ones 
 untriaged finding has a `Needs judgment:` line, ask its question, and remove the line once the finding is settled. If
 the latest changes already resolve the finding, say so when presenting it.
 
-After the walk-through completes, print a summary of what was updated.
+After the walk-through completes, update the report's recommendation if it no longer matches the front matter, and print
+a summary of what was updated.
