@@ -68,10 +68,10 @@ implemented, and later used as the yardstick in the PR review.
 
 - **GitHub writes are opt-in.** Reviews, comments and PR messages are written to local files or printed for `/copy`;
   you decide what to post. `pr-review auto` is the one review command that posts: change requests and one closing
-  comment, only when you invoke it, and it never approves or merges. `make-pr` is the one skill that pushes a branch and opens a PR, and only when you invoke it.
-  `security-triage` never writes to GitHub: you accept, close or comment on the advisory yourself. `draft-advisory` is
-  the one skill that creates a security advisory, only as a draft, and only when you invoke it. `triage-followup` only
-  prints text: you post the reply and paste the advisory text yourself.
+  comment, only when you invoke it, and it never approves or merges. `make-pr` is the one skill that pushes a branch and
+  opens a PR, and only when you invoke it. `security-triage` never writes to GitHub: you accept, close or comment on the
+  advisory yourself. `draft-advisory` is the one skill that creates a security advisory, only as a draft, and only when
+  you invoke it. `triage-followup` only prints text: you post the reply and paste the advisory text yourself.
 - **Git writes are opt-in.** Only `implement-spec` commits, and only on a clean feature branch, never the default branch.
   Only `make-pr` pushes, from a clean feature branch and never with `--force`. `resolve-squash-conflicts` runs `git add`
   and nothing more.
