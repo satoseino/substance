@@ -105,9 +105,9 @@ would be told too early that the round is finished. If none was posted, skip it.
 
 Never approve the PR yourself.
 
-Then print a short summary for the user. It is never posted. Cover the main findings with links to their comments, any
-recurring pattern in the author's work, and what was auto-dismissed and why. The approve recommendation, when there is
-one, is the last line of the message, after this summary.
+Then print a short summary for the user. It is never posted. Cover the main findings with links to their comments, and what
+was auto-dismissed and why. The approve recommendation, when there is one, is the last line of the message, after this
+summary.
 
 ## On a Script Failure
 
