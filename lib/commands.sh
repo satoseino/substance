@@ -25,8 +25,20 @@ set-aws-region() {
   export AWS_REGION=$region
 }
 
+# Copy $1 to the clipboard of the machine running the Rex app, via OSC 52. No-op outside Rex.
+_sei_commands::copy_to_rex() {
+  if [[ "${TERM_PROGRAM:-}" != "rex" ]]; then
+    return 0
+  fi
+
+  # GNU base64 wraps its output, so strip the newlines.
+  printf '\033]52;c;%s\a' "$(printf "%s" "$1" | base64 | tr -d '\n')" >/dev/tty
+}
+
 pcwd() {
-  # Copy the current working directory to the system clipboard.
+  # Copy the current working directory to the system clipboard and, inside Rex, to the Rex app's clipboard.
+  _sei_commands::copy_to_rex "$PWD"
+
   if [[ "$(uname -s)" == "Darwin" ]]; then
     printf "%s" "$PWD" | pbcopy
   else

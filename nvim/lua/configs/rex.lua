@@ -2,9 +2,15 @@
 -- any Rex pane, e.g. claudecode.nvim's. The `clipboard` provider still writes this machine's clipboard; on a remote
 -- host that is the remote one, which the Rex app can't see.
 --
--- `setup()` does not check that nvim runs in Rex; the caller (autocmds.lua) does.
+-- Neither `setup()` nor `copy()` checks that nvim runs in Rex; the callers (autocmds.lua, mappings.lua,
+-- plugins/init.lua) do.
 
 local M = {}
+
+-- Send `text` to the Rex app's clipboard. Call it after `setreg()`, which does not fire TextYankPost.
+function M.copy(text)
+  vim.api.nvim_ui_send("\27]52;c;" .. vim.base64.encode(text) .. "\7")
+end
 
 function M.setup()
   local group = vim.api.nvim_create_augroup("sei_rex", { clear = true })
@@ -17,7 +23,21 @@ function M.setup()
         return
       end
       local text = table.concat(ev.regcontents, "\n") .. (ev.regtype == "V" and "\n" or "")
-      vim.api.nvim_ui_send("\27]52;c;" .. vim.base64.encode(text) .. "\7")
+      M.copy(text)
+    end,
+  })
+
+  -- Forward OSC 52 clipboard writes from programs in terminal buffers, e.g. `pcwd`; nvim would otherwise only pass them
+  -- to the `clipboard` provider. Reads (`?`) are not forwarded: Rex's reply would reach nvim, not the program.
+  -- `:h terminal-osc52` says these writes emit no TermRequest, but they do (checked on 0.13.0; tested in
+  -- test/nvim/rex_cases.lua).
+  vim.api.nvim_create_autocmd("TermRequest", {
+    group = group,
+    callback = function(ev)
+      local seq = ev.data.sequence
+      if seq:match "^\27%]52;[^;]*;[^?]" then
+        vim.api.nvim_ui_send(seq .. ev.data.terminator)
+      end
     end,
   })
 end

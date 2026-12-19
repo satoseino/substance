@@ -81,11 +81,62 @@ function cases.delete_char()
   sends("normal! x", "h")
 end
 
+function cases.copy_text()
+  setup()
+  require("configs.rex").copy "lua/a.lua"
+  eq({ "\27]52;c;" .. vim.base64.encode "lua/a.lua" .. "\7" }, ui_sent, "nvim_ui_send calls")
+end
+
+-- Runs `printf <format>` in a real terminal buffer and waits for nvim to handle its output. The trailing OSC 777 marks
+-- the end: once its TermRequest arrives, every earlier sequence has been handled.
+local function term_printf(format)
+  -- Keep the OSC 52 write away from the real clipboard.
+  local function copy() end
+  local function paste()
+    return { { "" }, "v" }
+  end
+  vim.g.clipboard = {
+    name = "fake",
+    copy = { ["+"] = copy, ["*"] = copy },
+    paste = { ["+"] = paste, ["*"] = paste },
+  }
+
+  setup()
+  local finished = false
+  vim.api.nvim_create_autocmd("TermRequest", {
+    callback = function(ev)
+      finished = finished or ev.data.sequence:match "^\27%]777;done" ~= nil
+    end,
+  })
+  vim.cmd "enew"
+  local job = vim.fn.jobstart(
+    { "sh", "-c", 'printf "$1"; sleep 5', "sh", format .. "\\033]777;done\\007" },
+    { term = true }
+  )
+  local ok = vim.wait(5000, function()
+    return finished
+  end)
+  vim.fn.jobstop(job)
+  assert(ok, "the terminal buffer's output was not handled in time")
+end
+
+function cases.terminal_osc52_write_forwarded()
+  local b64 = vim.base64.encode "hello"
+  term_printf("\\033]52;c;" .. b64 .. "\\007")
+  eq({ "\27]52;c;" .. b64 .. "\7" }, ui_sent, "nvim_ui_send calls")
+end
+
+function cases.terminal_osc52_read_not_forwarded()
+  term_printf "\\033]52;c;?\\007"
+  eq({}, ui_sent, "nvim_ui_send calls")
+end
+
 function cases.setup_twice_one_handler()
   setup()
   require("configs.rex").setup()
   eq(1, #vim.api.nvim_get_autocmds { group = "sei_rex", event = "TextYankPost" }, "TextYankPost handlers")
-  eq(1, #vim.api.nvim_get_autocmds { group = "sei_rex" }, "sei_rex autocmds")
+  eq(1, #vim.api.nvim_get_autocmds { group = "sei_rex", event = "TermRequest" }, "TermRequest handlers")
+  eq(2, #vim.api.nvim_get_autocmds { group = "sei_rex" }, "sei_rex autocmds")
 end
 
 local name = arg[1]

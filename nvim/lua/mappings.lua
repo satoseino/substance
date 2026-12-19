@@ -31,6 +31,14 @@ local function buf_cwd_relpath()
   return bufpath:sub(1, #cwd) == cwd and bufpath:sub(#cwd + 1) or bufpath
 end
 
+-- Put `text` in the plus register and, inside Rex, also in the clipboard of the machine running the Rex app.
+local function copy_to_plus(text)
+  vim.fn.setreg("+", text)
+  if vim.env.TERM_PROGRAM == "rex" then
+    require("configs.rex").copy(text)
+  end
+end
+
 -- Show relative path of the current buffer to CWD.
 map("n", "\\be", function()
   local relpath = buf_cwd_relpath()
@@ -43,7 +51,7 @@ end, { desc = "echo relative path of the current buffer to CWD." })
 map("n", "\\bp", function()
   local relpath = buf_cwd_relpath()
   if relpath then
-    vim.fn.setreg("+", relpath)
+    copy_to_plus(relpath)
   end
 end, { desc = "put relative path of the current buffer to CWD in the plus register." })
 
@@ -51,7 +59,7 @@ end, { desc = "put relative path of the current buffer to CWD in the plus regist
 map("n", "\\ba", function()
   local bufpath = vim.fn.resolve(vim.api.nvim_buf_get_name(0))
   if bufpath ~= "" then
-    vim.fn.setreg("+", bufpath)
+    copy_to_plus(bufpath)
   end
 end, { desc = "put absolute path of the current buffer in the plus register." })
 
@@ -359,7 +367,7 @@ end
 map({ "n" }, "<leader>do", function()
   local lines = vim.split(vim.fn.getreg "+", "\n", { plain = true })
   if dedent_lines(lines) then
-    vim.fn.setreg("+", table.concat(lines, "\n"))
+    copy_to_plus(table.concat(lines, "\n"))
   end
 end, { desc = "dedent the string in the plus register." })
 
@@ -367,7 +375,7 @@ end, { desc = "dedent the string in the plus register." })
 map({ "n" }, "<leader>dp", function()
   local lines = vim.split(vim.fn.getreg "+", "\n", { plain = true })
   dedent_lines(lines)
-  vim.fn.setreg("+", table.concat(unwrap_md_lines(lines), "\n"))
+  copy_to_plus(table.concat(unwrap_md_lines(lines), "\n"))
 end, { desc = "dedent and unwrap the markdown string in the plus register." })
 
 local sei_kpath_absolute = false
@@ -405,7 +413,7 @@ map({ "x" }, "<leader>ks", function()
   if start_line > end_line then
     start_line, end_line = end_line, start_line
   end
-  vim.fn.setreg("+", string.format("@%s#L%d-%d", path, start_line, end_line))
+  copy_to_plus(string.format("@%s#L%d-%d", path, start_line, end_line))
   vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
 end, { desc = "put Claude Code line range reference in the plus register." })
 
@@ -415,5 +423,5 @@ map({ "n" }, "<leader>kb", function()
   if not path then
     return
   end
-  vim.fn.setreg("+", "@" .. path)
+  copy_to_plus("@" .. path)
 end, { desc = "put Claude Code file reference in the plus register." })

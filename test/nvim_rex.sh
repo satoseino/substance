@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154
 
-# The Rex yank forwarding in nvim/lua/configs/rex.lua, run as headless
+# The Rex clipboard forwarding in nvim/lua/configs/rex.lua, run as headless
 # `nvim --clean -l` cases from test/nvim/rex_cases.lua.
 
 load "test_helper/common"
@@ -71,6 +71,18 @@ change_word() { #@test
 
 delete_char() { #@test
   _run_case delete_char
+}
+
+copy_text() { #@test
+  _run_case copy_text
+}
+
+terminal_osc52_write_forwarded() { #@test
+  _run_case terminal_osc52_write_forwarded
+}
+
+terminal_osc52_read_not_forwarded() { #@test
+  _run_case terminal_osc52_read_not_forwarded
 }
 
 setup_twice_one_handler() { #@test
