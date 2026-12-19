@@ -50,6 +50,22 @@ vim.api.nvim_create_autocmd("FileType", {
   end,
 })
 
+-- For Markdown files, map "\\lv" to `toolkit-show-md`, regardless of whether a
+-- Markdown server port is set.
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "markdown",
+  callback = function()
+    map("n", "\\lv", function()
+      local curr_file = vim.fn.expand "%:p"
+
+      local out = vim.fn.system { "toolkit-show-md", curr_file }
+      if vim.v.shell_error ~= 0 then
+        vim.notify(out, vim.log.levels.ERROR)
+      end
+    end, { buffer = true, desc = "Convert and show the current Markdown file with toolkit-show-md." })
+  end,
+})
+
 -- For JS/TS files, add the "grl" mapping.
 vim.api.nvim_create_autocmd("FileType", {
   pattern = {
