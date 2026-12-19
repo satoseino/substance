@@ -5,7 +5,9 @@ The review process itself posts nothing to GitHub. Only `auto.md` may post, and 
 ## Review Process
 
 1. **Verify the local HEAD matches the PR's head commit.**
-   Run `verify-sha` (see Scripts in `SKILL.md`) with `<pr_url>`.
+   Run `verify-sha` (see Scripts in `SKILL.md`) with `<pr_url>`. Once it passes, note the output of
+   `git rev-parse HEAD` right away: it is the `reviewed_sha` of the session manifest, and the user may switch or pull
+   branches before the manifest is written.
 
 2. **Read the spec.** Open `<spec_file>` with the `Read` tool. Extract the intended behavior,
    acceptance criteria, and any explicitly called-out focus areas. Keep these in mind throughout.
