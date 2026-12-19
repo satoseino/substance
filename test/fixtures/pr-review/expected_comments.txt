@@ -106,3 +106,11 @@ CREATED: 2026-01-01T00:00:15Z
 ## Unlinked labels (no matching reviewer comment found):
 - [C5]
 - [X9]
+
+## Comments by the PR author (not linked to a label):
+
+CREATED: 2026-01-01T00:00:14Z
+
+> This is change request [C3].
+
+---
