@@ -25,6 +25,20 @@ function M.setup()
       M.copy(text)
     end,
   })
+
+  -- Forward OSC 52 clipboard writes from programs in terminal buffers, e.g. `pcwd`; nvim would otherwise only pass them
+  -- to the `clipboard` provider. Reads (`?`) are not forwarded: Rex's reply would reach nvim, not the program.
+  -- `:h terminal-osc52` says these writes emit no TermRequest, but they do (checked on 0.13.0; tested in
+  -- test/nvim/rex_cases.lua).
+  vim.api.nvim_create_autocmd("TermRequest", {
+    group = group,
+    callback = function(ev)
+      local seq = ev.data.sequence
+      if seq:match "^\27%]52;[^;]*;[^?]" then
+        vim.api.nvim_ui_send(seq .. ev.data.terminator)
+      end
+    end,
+  })
 end
 
 return M

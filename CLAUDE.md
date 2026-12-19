@@ -238,7 +238,7 @@ Conventions:
   - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
   - `wdocs.sh`: `wdocs server` and `wdocs open`, with fake `toolkit-serve-md`, `lsof`, `rex` and browser commands. Close
     fd 3 (`3>&-`) for any command that starts a fake server, or bats waits for the server to exit.
-  - `nvim_rex.sh`: the Rex yank forwarding in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from
+  - `nvim_rex.sh`: the Rex clipboard forwarding in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from
     `test/nvim/rex_cases.lua` (one `#@test` per case). Skips without Neovim 0.12+, or fails instead when
     `SEI_REQUIRE_NVIM=1`. CI installs Neovim and sets `SEI_REQUIRE_NVIM=1` in `bats-test` only.
 - Mark each test with the inline marker: `name() { #@test`.
