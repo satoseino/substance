@@ -184,7 +184,15 @@ _line_problem() {
   fi
 
   if [[ $side == LEFT ]]; then
-    if [[ -z $info || $(jq -r '.has_patch' <<<"$info") != true ]]; then
+    if [[ -z $info ]]; then
+      return 0
+    fi
+    # The PR cannot delete a line of a file it does not touch.
+    if [[ $(jq -r '.in_pr' <<<"$info") != true ]]; then
+      echo "[$label] \`line_text\` cannot match: $path is not a file in the PR (LEFT)"
+      return 0
+    fi
+    if [[ $(jq -r '.has_patch' <<<"$info") != true ]]; then
       return 0
     fi
     if [[ $(jq -r '.in_patch' <<<"$info") != true ]]; then

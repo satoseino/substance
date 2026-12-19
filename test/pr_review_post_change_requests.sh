@@ -302,6 +302,9 @@ rejects_line_text_mismatch() { #@test
   finding M1 "$(at src/a.py 5 LEFT five)"
   finding M2 "$(at src/a.py 4 LEFT 4)"
   finding M3 "$(at src/a.py 5 RIGHT five)"
+  # The old name of a renamed file, and a file the PR does not touch.
+  finding M4 "$(at old.py 3 LEFT 3)"
+  finding M5 "$(at same.py 3 LEFT 3)"
 
   assert_fails_with '[C1] `line_text` does not match src/a.py:6 (RIGHT), which is "extra"'
   assert_output --partial '[C2] `line_text` does not match src/a.py:999 (RIGHT)'
@@ -310,6 +313,8 @@ rejects_line_text_mismatch() { #@test
   assert_output --partial '[M1] `line_text` does not match src/a.py:5 (LEFT), which is "5"'
   assert_output --partial '[M2] `line_text` does not match: the PR does not delete line 4 of src/a.py (LEFT)'
   refute_output --partial '[M3]'
+  assert_output --partial '[M4] `line_text` cannot match: old.py is not a file in the PR (LEFT)'
+  assert_output --partial '[M5] `line_text` cannot match: same.py is not a file in the PR (LEFT)'
 }
 
 rejects_reused_label() { #@test
