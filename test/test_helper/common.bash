@@ -74,9 +74,18 @@ fake_gh_respond() {
   printf '%s' "$stderr" >"$FAKE_GH_DIR/$key.stderr"
 }
 
+# fake_gh_respond_nth KEY N STDOUT [EXIT [STDERR]]
+# Register the response to the Nth call of KEY (from 1) only. Other calls get
+# the fake_gh_respond one.
+fake_gh_respond_nth() {
+  local key=$1 n=$2
+  shift 2
+  fake_gh_respond "$key.$n" "$@"
+}
+
 # Executables the skill scripts use. `bash` is needed because every script
 # starts with `#!/usr/bin/env bash`.
-NO_GH_TOOLS=(awk bash cat chmod dirname git head jq mkdir mktemp readlink rm rmdir sed tr wc)
+NO_GH_TOOLS=(awk bash cat chmod dirname git head jq mkdir mktemp readlink rm rmdir sed sleep tr wc)
 
 # use_path_without_gh [EXTRA_TOOL...]
 # Replace PATH with a single folder holding symlinks to NO_GH_TOOLS plus any
