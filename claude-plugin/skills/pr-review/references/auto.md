@@ -35,8 +35,11 @@ unmet spec could end in an approve recommendation when `<focus_prompt>` excludes
 
 ## Step 3 — Classify Each Finding
 
-Do this before writing the report. Try to disprove each finding first: reread the code involved, its callers and its
-tests, and look for a reason the problem cannot occur. Then use the first row that applies:
+Do this before writing the report. Every problem you noticed or suspected during the review is a finding, however small:
+label it and classify it here. Never leave one out because it seems too minor, since the user would not learn about it.
+
+Try to disprove each finding first: reread the code involved, its callers and its tests, and look for a reason the
+problem cannot occur. Then use the first row that applies:
 
 | Class | When | Front matter | In the report body |
 |---|---|---|---|
@@ -131,6 +134,8 @@ This is change request [<label>].
 ```
 
 - The first paragraph is exactly that sentence.
+- Cover only this finding. Do not judge the PR as a whole or say what else the review did or did not find: a later
+  finding could make that wrong, and you may not edit posted comments.
 - Do not hard-wrap paragraphs; GitHub renders single newlines in PR comments as line breaks.
 - Do not say where the finding itself is. The script attaches the comment to the line or adds a link. Mentioning other
   places in the code is fine.

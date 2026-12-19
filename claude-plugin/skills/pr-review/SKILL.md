@@ -58,10 +58,10 @@ PR's head branch lives in this repo or in a fork, and whatever the local checkou
 ${CLAUDE_SKILL_DIR}/scripts/verify-sha "<pr_url>"
 ```
 
-Continue only if its stdout is exactly `VERIFY-SHA: PASS`. On anything else — a
-`VERIFY-SHA: FAIL …` line, an `ERROR: …` message, or empty stdout — stop immediately and relay
-the output verbatim to the user; if stdout is empty, include any stderr. The output already
-reports the details needed to act on.
+Continue only if its stdout is exactly `VERIFY-SHA: PASS`. The only exception is a `VERIFY-SHA: FAIL …` line in
+`auto.md`, Step 7, which says how to finish in that case. On anything else — a `VERIFY-SHA: FAIL …` line, an
+`ERROR: …` message, or empty stdout — stop immediately and relay the output verbatim to the user; if stdout is empty,
+include any stderr. The output already reports the details needed to act on.
 
 ### `fetch-pr-data`
 
