@@ -27,8 +27,6 @@
    - Is code quality acceptable: naming, structure, error handling, test coverage?
    - If anything is unclear due to unfamiliar technology, use web search before concluding.
 
-7. **Write all output to `<report_file>` only.**
-
 ## Output Format
 
 Write the following Markdown structure to `<report_file>` (create or overwrite):

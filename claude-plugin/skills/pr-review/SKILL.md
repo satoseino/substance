@@ -32,6 +32,8 @@ inform your review rather than guessing at behavior.
 
 - **Do not post any comments to GitHub.** The user posts change requests manually.
 - Do not set `notes` in the report's front matter unless the user explicitly asks.
+- "Relative to CWD" means relative to the directory the session started in. Resolve such paths against it,
+  and do not `cd` into the skill folder.
 
 ---
 
