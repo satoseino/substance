@@ -1,0 +1,490 @@
+#!/usr/bin/env bash
+# _pr_comments_jq_defs comes from lib/pr-comments.sh.
+# shellcheck disable=SC2154
+
+set -eu -o pipefail
+
+_lib_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/lib"
+source "$_lib_dir/gh-preflight.sh"
+source "$_lib_dir/pr-comments.sh"
+
+_pr_url_regex='^https://github\.com/([^/]+)/([^/]+)/pull/([0-9]+)/?$'
+
+# Validates comments.json, read with --slurp. Prints one line per problem.
+# shellcheck disable=SC2016
+_entry_problems_jq='
+def allowed: ["label", "body_file", "path", "line", "side", "line_text"];
+def is_str: type == "string";
+def valid_label: is_str and test("\\A[CMm][0-9]+\\z");
+def valid_file: is_str and test("\\A[^/\\p{Cc}]+\\z") and . != "." and . != "..";
+def valid_path:
+  is_str and (test("\\p{Cc}") | not)
+  and (split("/") | length > 0 and all(.[]; . != "" and . != "." and . != ".."));
+def valid_line: type == "number" and . >= 1 and . == floor and . < 1000000000;
+
+def entry_problems($i):
+  if type != "object" then "entry \($i + 1) is not an object"
+  else
+    (if .label | valid_label then "[\(.label)]" else "entry \($i + 1)" end) as $name
+    | (if .label | valid_label then empty
+       else "\($name) has an invalid `label` (\(.label | tojson)); it must be C, M or m plus a number" end)
+      , (keys_unsorted - allowed | select(length > 0)
+         | "\($name) has unknown fields: \(map(tojson) | join(", "))")
+      , (if .body_file | valid_file then empty
+         else "\($name) needs a `body_file` that is a plain file name inside the folder" end)
+      , (if .path == null or (.path | valid_path) then empty
+         else "\($name) has an invalid `path`; it must be relative to the repository root" end)
+      , ([.line, .side, .line_text] | map(select(. != null)) | length) as $given
+        | if $given == 0 then empty
+          elif $given < 3 then "\($name) must give `line`, `side` and `line_text` together or not at all"
+          else
+            (if .path == null then "\($name) has a `line` but no `path`" else empty end)
+            , (if .line | valid_line then empty else "\($name) has a `line` that is not a positive integer" end)
+            , (if .side == "RIGHT" or .side == "LEFT" then empty else "\($name) has a `side` other than RIGHT or LEFT" end)
+            , (if .line_text | is_str and test("\\S") then empty
+               else "\($name) has a `line_text` that is blank or not a string" end)
+          end
+  end;
+
+if length != 1 or (.[0] | type) != "array" or (.[0] | length) == 0
+then "comments.json must hold one non-empty JSON array"
+else
+  .[0]
+  | (to_entries[] | .key as $i | .value | entry_problems($i))
+    , ([.[] | objects | .label | select(valid_label)] | group_by(.)[] | select(length > 1)
+       | "[\(.[0])] is used more than once")
+end
+'
+
+# Checks a body, read with -R --slurp. Prints the problem, if any.
+# shellcheck disable=SC2016
+_body_problem_jq='
+{body: .}
+| first_para as $p
+| if $p != "This is change request [\($label)]."
+  then "[\($label)] has a body whose first paragraph is not exactly `This is change request [\($label)].`"
+  elif .body | norm | .[($p | length):] | test("\\S") | not
+  then "[\($label)] has nothing after the first paragraph of its body"
+  else empty end
+'
+
+# Looks an entry ($e) up in the PR files on stdin. `in_patch` says whether the
+# patch shows the line, and `text` is the line's text in the patch.
+# shellcheck disable=SC2016
+_patch_info_jq='
+# Emits {side, line, text} for each line of a patch that can be commented on.
+def patch_lines:
+  rtrimstr("\n") | split("\n")
+  | foreach .[] as $l ({old: 0, new: 0, out: null};
+      if $l | startswith("@@") then
+        ($l | capture("^@@ -(?<old>[0-9]+)(?:,[0-9]+)? \\+(?<new>[0-9]+)")) as $h
+        | {old: ($h.old | tonumber), new: ($h.new | tonumber), out: null}
+      elif $l | startswith("+") then .out = {side: "RIGHT", line: .new, text: $l[1:]} | .new += 1
+      elif $l | startswith("-") then .out = {side: "LEFT", line: .old, text: $l[1:]} | .old += 1
+      elif $l | startswith("\\") then .out = null
+      else .out = {side: "RIGHT", line: .new, text: $l[1:]} | .old += 1 | .new += 1
+      end;
+      .out | select(. != null));
+
+$e[0] as $entry
+| ([.[] | select(.filename == $entry.path)] | first) as $file
+| (($file.patch? // "") != "") as $has_patch
+| (if $has_patch and $entry.line != null
+   then first($file.patch | patch_lines | select(.side == $entry.side and .line == $entry.line)) // null
+   else null end) as $hit
+| {in_pr: ($file != null), has_patch: $has_patch, in_patch: ($hit != null), text: ($hit.text? // "")}
+'
+
+# Compares the expected line text of an entry ($e) with the actual text ($got).
+# Prints the problem, if any.
+# shellcheck disable=SC2016
+_line_text_problem_jq='
+def trim_ws: sub("\\A\\s+"; "") | sub("\\s+\\z"; "");
+$e[0]
+| ($got | trim_ws) as $actual
+| if (.line_text | trim_ws) == $actual then empty
+  else "[\(.label)] `line_text` does not match \(.path):\(.line) (\(.side)), which is \($actual[:120] | tojson)" end
+'
+
+# Bodies are compared without carriage returns, trailing whitespace and the
+# location paragraph, since a retry may choose another comment type.
+# shellcheck disable=SC2016
+_existing_jq='
+def canon: norm | sub("\\s+\\z"; "") | sub("(\\n\\s*\\nLocation: [^\\n]*)+\\z"; "") | sub("\\s+\\z"; "");
+($body | canon) as $want
+| [($inline[0] + $issue[0])[] | select(.user.login == $login) | select(label_of == $label)] as $mine
+| ([$mine[] | select((.body | canon) != $want)] | first) as $other
+| if $other != null then "different \($other.html_url)"
+  elif ($mine | length) > 0 then "same \($mine[0].html_url)"
+  else "none" end
+'
+
+# shellcheck disable=SC2016
+_request_jq='
+$e[0] as $entry
+| (($body | norm | sub("\\s+\\z"; "")) + (if $location == "" then "" else "\n\n" + $location end)) as $text
+| if $type == "inline" then
+    {body: $text, commit_id: $sha, path: $entry.path, line: ($entry.line | floor), side: $entry.side}
+  elif $type == "file" then {body: $text, commit_id: $sha, path: $entry.path, subject_type: "file"}
+  else {body: $text} end
+'
+
+_fail() {
+  echo "POST-CHANGE-REQUESTS: FAIL — $1"
+}
+
+# _fail_with_problems FILE: print the FAIL line for the problems in FILE, one
+# per line.
+_fail_with_problems() {
+  _fail "$(jq -Rrs 'rtrimstr("\n") | split("\n") | join("; ")' <"$1")"
+}
+
+# _entry_field ENTRY_FILE FIELD: print the field, or nothing when it is absent.
+_entry_field() {
+  jq -r --arg field "$2" '.[$field] // "" | if type == "number" then floor else . end' <"$1"
+}
+
+# _location ENTRY_FILE TYPE BLOB_URL
+# Prints the paragraph that tells the author where the finding is, or nothing
+# when the comment itself is attached to that place.
+_location() {
+  local entry_file=$1 type=$2 blob_url=$3
+  local path line side
+  path=$(_entry_field "$entry_file" path)
+  line=$(_entry_field "$entry_file" line)
+  side=$(_entry_field "$entry_file" side)
+
+  if [[ $type == inline || -z $path ]] || [[ $type == file && -z $line ]]; then
+    return 0
+  fi
+
+  if [[ $side == LEFT ]] || ! git cat-file -e "HEAD:$path" 2>/dev/null; then
+    printf 'Location: %s' "\`$path\`"
+    return 0
+  fi
+
+  local encoded
+  encoded=$(jq -r '.path | split("/") | map(@uri) | join("/")' <"$entry_file")
+  printf 'Location: %s/%s%s' "$blob_url" "$encoded" "${line:+#L$line}"
+}
+
+# _line_problem ENTRY_FILE INFO
+# Checks `line_text` against the line the entry points at. INFO is the entry's
+# _patch_info_jq result, or empty with --plain. Prints the problem, if any.
+_line_problem() {
+  local entry_file=$1 info=$2
+  local label path line side
+  label=$(_entry_field "$entry_file" label)
+  path=$(_entry_field "$entry_file" path)
+  line=$(_entry_field "$entry_file" line)
+  side=$(_entry_field "$entry_file" side)
+
+  if [[ -z $line ]]; then
+    return 0
+  fi
+
+  if [[ $side == LEFT ]]; then
+    if [[ -z $info || $(jq -r '.has_patch' <<<"$info") != true ]]; then
+      return 0
+    fi
+    if [[ $(jq -r '.in_patch' <<<"$info") != true ]]; then
+      echo "[$label] \`line_text\` does not match: the PR does not delete line $line of $path (LEFT)"
+      return 0
+    fi
+    jq -j '.text' <<<"$info" >"$work_dir/line.txt"
+  else
+    # The type check keeps `git show` from listing a directory.
+    if [[ $(git cat-file -t "HEAD:$path" 2>/dev/null) != blob ]]; then
+      echo "[$label] \`line_text\` cannot match: $path is not a file at HEAD"
+      return 0
+    fi
+    if ! git show "HEAD:$path" >"$work_dir/blob" 2>/dev/null; then
+      echo "[$label] \`line_text\` cannot be checked: git could not read $path at HEAD"
+      return 0
+    fi
+    LC_ALL=C sed -n "${line}p" "$work_dir/blob" >"$work_dir/line.txt"
+  fi
+
+  jq -nr --slurpfile e "$entry_file" --rawfile got "$work_dir/line.txt" "$_line_text_problem_jq"
+}
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: post-change-requests [-h] [--plain] PR_URL INPUT_DIR
+
+Post review findings on a GitHub PR as change requests of the current
+`gh`-authenticated user, one comment per finding. Everything is validated
+before anything is posted.
+
+INPUT_DIR holds comments.json and one Markdown file per finding.
+comments.json is a non-empty array, in posting order, of objects with the keys
+`label`, `body_file`, and optionally `path`, and with it `line`, `side` (RIGHT
+or LEFT) and `line_text`. The first paragraph of each Markdown file is exactly
+`This is change request [<label>].`.
+
+A finding becomes an inline comment when its line is in the PR's patch, a
+file-level comment when only its file is in the PR, and a plain PR comment
+otherwise. A permalink is appended when the comment is not attached to the
+line itself.
+
+Must run from the PR's checkout, with the PR's head commit checked out.
+Requires `git`, `jq`, and the `gh` CLI (>= 2.81.0) installed and
+authenticated.
+
+Prints one line per finding handled, then exactly one final line:
+
+    POSTED [C1] inline <url>
+    SKIPPED [M2] already posted <url>
+
+    POST-CHANGE-REQUESTS: DONE — <n> posted, <n> skipped
+    POST-CHANGE-REQUESTS: FAIL — <details>
+    ERROR: <reason>
+
+On FAIL nothing was posted. When the PR's head has moved, the line is
+`POST-CHANGE-REQUESTS: FAIL — head moved: local HEAD <sha> ≠ PR head <sha>`.
+An ERROR can follow some posted comments; a rerun with the same INPUT_DIR skips
+those. INPUT_DIR is never changed. Always exits 0.
+
+ARGUMENTS:
+    PR_URL      Full URL to the GitHub pull request, e.g.
+                https://github.com/owner/repo/pull/123
+    INPUT_DIR   Folder holding comments.json and the Markdown files
+
+OPTIONS:
+    -h          Show this help message
+    --plain     Post every finding as a plain PR comment about the local HEAD,
+                and do not require it to be the PR's head
+EOF
+
+    return 0
+  fi
+
+  local plain=0
+  if (($# > 0)) && [[ $1 == "--plain" ]]; then
+    plain=1
+    shift
+  fi
+
+  if (($# != 2)); then
+    echo "ERROR: post-change-requests takes exactly two positional arguments: PR_URL INPUT_DIR"
+
+    return 0
+  fi
+
+  local pr_url=$1 input_dir=$2
+
+  if ! [[ $pr_url =~ $_pr_url_regex ]]; then
+    echo "ERROR: not a GitHub PR URL: $pr_url"
+
+    return 0
+  fi
+  local owner=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]} number=${BASH_REMATCH[3]}
+
+  if ! [[ -f $input_dir/comments.json && -r $input_dir/comments.json ]]; then
+    _fail "$input_dir/comments.json is not a readable file"
+
+    return 0
+  fi
+
+  # A global, not a local: the EXIT trap runs after main has returned.
+  if ! work_dir=$(mktemp -d 2>&1); then
+    echo "ERROR: $work_dir"
+
+    return 0
+  fi
+  trap 'rm -rf "$work_dir"' EXIT
+  local stderr_file="$work_dir/stderr" problems_file="$work_dir/problems"
+
+  # --- Validate the input folder ---
+
+  if ! jq -rs "$_entry_problems_jq" <"$input_dir/comments.json" >"$problems_file" 2>"$stderr_file"; then
+    _fail "comments.json is not valid JSON: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  # Split the array into one file per entry. Entries already reported as
+  # malformed are skipped here.
+  local count=0 entry label body_file
+  while IFS= read -r entry; do
+    printf '%s\n' "$entry" >"$work_dir/entry.$count"
+    label=$(_entry_field "$work_dir/entry.$count" label)
+    body_file="$input_dir/$(_entry_field "$work_dir/entry.$count" body_file)"
+    if [[ -L $body_file || ! -f $body_file || ! -r $body_file ]]; then
+      echo "[$label] has a \`body_file\` that is not a readable regular file: $body_file" >>"$problems_file"
+    else
+      cat "$body_file" >"$work_dir/body.$count"
+      jq -Rrs --arg label "$label" "$_pr_comments_jq_defs$_body_problem_jq" \
+        <"$work_dir/body.$count" >>"$problems_file"
+    fi
+    count=$((count + 1))
+  done < <(jq -c '
+    arrays | .[] | objects
+    | select((.label | type == "string" and test("\\A[CMm][0-9]+\\z"))
+        and (.body_file | type == "string" and test("\\A[^/\\p{Cc}]+\\z") and . != "." and . != ".."))
+  ' <"$input_dir/comments.json")
+
+  if [[ -s $problems_file ]]; then
+    _fail_with_problems "$problems_file"
+
+    return 0
+  fi
+
+  # --- Validate against the checkout and the PR ---
+
+  local login
+  if ! login=$(_gh_preflight); then
+    echo "$login"
+
+    return 0
+  fi
+
+  local local_sha
+  if ! local_sha=$(git rev-parse HEAD 2>"$stderr_file"); then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  if ((! plain)); then
+    local remote_sha
+    if ! remote_sha=$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid' 2>"$stderr_file"); then
+      echo "ERROR: $(_one_line "$stderr_file")"
+
+      return 0
+    fi
+    if ! [[ $remote_sha =~ ^[0-9a-f]{40}$ ]]; then
+      echo "ERROR: unexpected PR head SHA from gh: '$remote_sha'"
+
+      return 0
+    fi
+    if [[ $local_sha != "$remote_sha" ]]; then
+      _fail "head moved: local HEAD $local_sha ≠ PR head $remote_sha"
+
+      return 0
+    fi
+
+    if ! _gh_api_paginated "repos/$owner/$repo/pulls/$number/files" "$stderr_file" >"$work_dir/files.json"; then
+      echo "ERROR: $(_one_line "$stderr_file")"
+
+      return 0
+    fi
+  fi
+
+  if ! _gh_api_paginated "repos/$owner/$repo/pulls/$number/comments" "$stderr_file" >"$work_dir/inline.json" ||
+    ! _gh_api_paginated "repos/$owner/$repo/issues/$number/comments" "$stderr_file" >"$work_dir/issue.json"; then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local -a types=() existing=()
+  local i info type found entry_file
+  for ((i = 0; i < count; i++)); do
+    entry_file="$work_dir/entry.$i"
+    label=$(_entry_field "$entry_file" label)
+
+    info=""
+    type=plain
+    if ((! plain)); then
+      if ! info=$(jq -c --slurpfile e "$entry_file" "$_patch_info_jq" <"$work_dir/files.json" 2>"$stderr_file"); then
+        echo "ERROR: could not read the PR's files: $(_one_line "$stderr_file")"
+
+        return 0
+      fi
+      type=$(jq -r 'if .in_patch then "inline" elif .in_pr then "file" else "plain" end' <<<"$info")
+    fi
+    types[i]=$type
+
+    _line_problem "$entry_file" "$info" >>"$problems_file"
+
+    if ! found=$(jq -nr --slurpfile inline "$work_dir/inline.json" --slurpfile issue "$work_dir/issue.json" \
+      --rawfile body "$work_dir/body.$i" --arg label "$label" --arg login "$login" \
+      "$_pr_comments_jq_defs$_existing_jq" 2>"$stderr_file"); then
+      echo "ERROR: could not read the PR's comments: $(_one_line "$stderr_file")"
+
+      return 0
+    fi
+    existing[i]=$found
+    if [[ $found == "different "* ]]; then
+      echo "[$label] already has a comment with a different body: ${found#different }" >>"$problems_file"
+    fi
+  done
+
+  if [[ -s $problems_file ]]; then
+    _fail_with_problems "$problems_file"
+
+    return 0
+  fi
+
+  # --- Post ---
+
+  local posts=0 posted=0 skipped=0 endpoint location url post_err
+  local blob_url="https://github.com/$owner/$repo/blob/$local_sha"
+  for ((i = 0; i < count; i++)); do
+    entry_file="$work_dir/entry.$i"
+    label=$(_entry_field "$entry_file" label)
+
+    if [[ ${existing[i]} == "same "* ]]; then
+      echo "SKIPPED [$label] already posted ${existing[i]#same }"
+      skipped=$((skipped + 1))
+      continue
+    fi
+
+    type=${types[i]}
+    while true; do
+      location=$(_location "$entry_file" "$type" "$blob_url")
+      jq -n --slurpfile e "$entry_file" --rawfile body "$work_dir/body.$i" --arg type "$type" \
+        --arg sha "$local_sha" --arg location "$location" \
+        "$_pr_comments_jq_defs$_request_jq" >"$work_dir/request.json"
+
+      endpoint="repos/$owner/$repo/pulls/$number/comments"
+      if [[ $type == plain ]]; then
+        endpoint="repos/$owner/$repo/issues/$number/comments"
+      fi
+
+      # GitHub asks clients to space out writes (secondary rate limits).
+      if ((posts > 0)); then
+        sleep 1
+      fi
+      posts=$((posts + 1))
+
+      if gh api "$endpoint" --method POST --input "$work_dir/request.json" \
+        </dev/null >"$work_dir/response.json" 2>"$stderr_file"; then
+        break
+      fi
+
+      # A 422 means nothing was created, so a less specific type can be tried.
+      post_err=$(_one_line "$stderr_file")
+      if [[ $post_err == *"HTTP 422"* && $type == inline ]]; then
+        type="file"
+      elif [[ $post_err == *"HTTP 422"* && $type == file ]]; then
+        type=plain
+      elif [[ $post_err == *"HTTP 422"* ]]; then
+        echo "ERROR: GitHub rejected [$label]: $post_err"
+
+        return 0
+      else
+        echo "ERROR: posting [$label] failed: $post_err; it may have been created anyway; a rerun with the same folder skips what is already posted"
+
+        return 0
+      fi
+    done
+
+    url=$(jq -r '.html_url // "" | strings' <"$work_dir/response.json" 2>/dev/null) || url=""
+    if [[ $url != https://* ]]; then
+      echo "ERROR: unexpected response from GitHub for [$label]; it may have been created anyway; a rerun with the same folder skips what is already posted"
+
+      return 0
+    fi
+    echo "POSTED [$label] $type $url"
+    posted=$((posted + 1))
+  done
+
+  echo "POST-CHANGE-REQUESTS: DONE — $posted posted, $skipped skipped"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

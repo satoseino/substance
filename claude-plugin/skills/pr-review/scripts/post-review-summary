@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# _pr_comments_jq_defs comes from lib/pr-comments.sh.
+# shellcheck disable=SC2154
+
+set -eu -o pipefail
+
+_lib_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/lib"
+source "$_lib_dir/gh-preflight.sh"
+source "$_lib_dir/pr-comments.sh"
+
+_pr_url_regex='^https://github\.com/([^/]+)/([^/]+)/pull/([0-9]+)/?$'
+_signature='I finished the first round of review and made'
+
+# Prints the requested labels that have no comment, e.g. `[M2], [m1]`.
+# shellcheck disable=SC2016
+_missing_jq='
+[($inline[0] + $issue[0])[] | select(.user.login == $login) | label_of | select(. != null)] as $found
+| $ARGS.positional | map(select(. as $l | $found | index($l) | not) | "[\(.)]") | join(", ")
+'
+
+# Builds the request body from the PR on stdin.
+# shellcheck disable=SC2016
+_request_jq='
+(if .user.type == "Bot" then "" else "@\(.user.login)\n\n" end) as $mention
+| ($count | tonumber) as $n
+| {body: "\($mention)Thanks for the PR! \($signature) \($n) change request\(if $n == 1 then "" else "s" end)."}
+'
+
+main() {
+  if (($# > 0)) && [[ $1 == "-h" ]]; then
+    cat <<'EOF'
+Usage: post-review-summary [-h] PR_URL LABEL [LABEL...]
+
+Post the closing comment of a first review round on a GitHub PR, as the
+current `gh`-authenticated user. It thanks the PR's author and states the
+number of change requests, which is the number of distinct LABELs. The current
+user must already have a comment on the PR for each of them.
+
+Requires `jq` and the `gh` CLI (>= 2.81.0) installed and authenticated. Except
+with `-h`, prints exactly one of the following lines to stdout:
+
+    POST-REVIEW-SUMMARY: POSTED <url>
+    POST-REVIEW-SUMMARY: SKIPPED <url>
+    POST-REVIEW-SUMMARY: FAIL — no comment found for [M2]
+    ERROR: <reason>
+
+SKIPPED means the current user already posted such a comment. Always exits 0.
+
+ARGUMENTS:
+    PR_URL      Full URL to the GitHub pull request, e.g.
+                https://github.com/owner/repo/pull/123
+    LABEL       One or more labels of posted findings, without brackets
+                (e.g. C1 M2)
+
+OPTIONS:
+    -h          Show this help message
+EOF
+
+    return 0
+  fi
+
+  if (($# < 2)); then
+    echo "ERROR: post-review-summary requires a PR_URL and at least one LABEL"
+
+    return 0
+  fi
+
+  local pr_url=$1
+  shift
+
+  if ! [[ $pr_url =~ $_pr_url_regex ]]; then
+    echo "ERROR: not a GitHub PR URL: $pr_url"
+
+    return 0
+  fi
+  local owner=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]} number=${BASH_REMATCH[3]}
+
+  local label seen=" "
+  local -a labels=()
+  for label in "$@"; do
+    if ! [[ $label =~ ^[CMm][0-9]+$ ]]; then
+      echo "ERROR: not a finding label: '$label'"
+
+      return 0
+    fi
+    if [[ $seen != *" $label "* ]]; then
+      seen="$seen$label "
+      labels+=("$label")
+    fi
+  done
+
+  local login
+  if ! login=$(_gh_preflight); then
+    echo "$login"
+
+    return 0
+  fi
+
+  # A global, not a local: the EXIT trap runs after main has returned.
+  if ! work_dir=$(mktemp -d 2>&1); then
+    echo "ERROR: $work_dir"
+
+    return 0
+  fi
+  trap 'rm -rf "$work_dir"' EXIT
+  local stderr_file="$work_dir/stderr"
+
+  if ! _gh_api_paginated "repos/$owner/$repo/pulls/$number/comments" "$stderr_file" >"$work_dir/inline.json" ||
+    ! _gh_api_paginated "repos/$owner/$repo/issues/$number/comments" "$stderr_file" >"$work_dir/issue.json"; then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  local url
+  url=$(jq -r --arg login "$login" --arg signature "$_signature" \
+    '[.[] | select(.user.login == $login and (.body | contains($signature)))] | first | .html_url // ""' \
+    <"$work_dir/issue.json")
+  if [[ -n $url ]]; then
+    echo "POST-REVIEW-SUMMARY: SKIPPED $url"
+
+    return 0
+  fi
+
+  local missing
+  missing=$(jq -nr --slurpfile inline "$work_dir/inline.json" --slurpfile issue "$work_dir/issue.json" \
+    --arg login "$login" --args "$_pr_comments_jq_defs$_missing_jq" -- "${labels[@]}")
+  if [[ -n $missing ]]; then
+    echo "POST-REVIEW-SUMMARY: FAIL — no comment found for $missing"
+
+    return 0
+  fi
+
+  if ! gh api "repos/$owner/$repo/pulls/$number" >"$work_dir/pr.json" 2>"$stderr_file"; then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+  if ! jq -e '.user.login | strings' <"$work_dir/pr.json" >/dev/null 2>&1; then
+    echo "ERROR: could not read the PR author's login from GitHub's response"
+
+    return 0
+  fi
+
+  jq --arg count "${#labels[@]}" --arg signature "$_signature" "$_request_jq" \
+    <"$work_dir/pr.json" >"$work_dir/request.json"
+
+  if ! gh api "repos/$owner/$repo/issues/$number/comments" --method POST --input "$work_dir/request.json" \
+    </dev/null >"$work_dir/response.json" 2>"$stderr_file"; then
+    echo "ERROR: $(_one_line "$stderr_file")"
+
+    return 0
+  fi
+
+  url=$(jq -r '.html_url // "" | strings' <"$work_dir/response.json" 2>/dev/null) || url=""
+  if [[ $url != https://* ]]; then
+    echo "ERROR: unexpected response from GitHub; the comment may have been created anyway; a rerun skips it if so"
+
+    return 0
+  fi
+  echo "POST-REVIEW-SUMMARY: POSTED $url"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

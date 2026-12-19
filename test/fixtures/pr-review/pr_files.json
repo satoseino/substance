@@ -1,0 +1,10 @@
+[
+  [
+    {"filename": "src/a.py", "status": "modified", "patch": "@@ -3,5 +3,6 @@ def f():\n 3\n 4\n-5\n+five\n+extra\n 6\n 7\n@@ -15,3 +16,2 @@\n 15\n-16\n 17\n\\ No newline at end of file"},
+    {"filename": "big.bin", "status": "modified"}
+  ],
+  [
+    {"filename": "gone.py", "status": "removed", "patch": "@@ -1,2 +0,0 @@\n-old one\n-old two"},
+    {"filename": "new name.py", "previous_filename": "old.py", "status": "renamed"}
+  ]
+]
