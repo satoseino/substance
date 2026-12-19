@@ -31,7 +31,7 @@ out again, and wait.
 Follow "Review Process" in `review.md`. Its SHA check was just done in Step 1 and need not be repeated.
 
 Back every requirement rated Partially Met or Not Met with at least one finding rated Major or Critical. Otherwise an
-unmet spec could end in an approve recommendation, because Minor findings are dismissed automatically.
+unmet spec could end in an approve recommendation when `<focus_prompt>` excludes Minor findings.
 
 ## Step 3 — Classify Each Finding
 
@@ -41,9 +41,11 @@ tests, and look for a reason the problem cannot occur. Then use the first row th
 | Class | When | Front matter | In the report body |
 |---|---|---|---|
 | Disproved | The code shows the finding is wrong | `findings_dismissed` | Trimmed as for "Dismiss" in `triage.md`, plus `Auto-dismissed: disproved — <reason>` |
-| Minor | Severity is Minor, unless `<focus_prompt>` asks to post Minor findings | `findings_dismissed` | Trimmed as for "Dismiss" in `triage.md`, plus `Auto-dismissed: minor` |
+| Excluded | `<focus_prompt>` asks not to post findings of this severity | `findings_dismissed` | Trimmed as for "Dismiss" in `triage.md`, plus `Auto-dismissed: excluded by focus prompt` |
 | Needs judgment | No fix can be recommended, the choice of fix depends on a product, scope or spec decision, or the code neither confirms nor disproves the finding | Neither list | Full text, plus `Needs judgment: <question for the user>` |
 | Accepted | Everything else: confirmed, with one recommended fix | `changes_requested` | Full text |
+
+Severity alone is no reason to dismiss a finding: Minor findings are accepted like any other.
 
 If you disprove a finding that backed a Partially Met or Not Met requirement, correct that requirement's rating too.
 
@@ -97,8 +99,8 @@ would be told too early that the round is finished. If none was posted, skip it.
 
 - On `VERIFY-SHA: PASS`, recommend approval with one of these lines:
   - No findings at all: `no finding; I recommend approve. Reviewed at <short SHA>.`
-  - Some were dismissed: `No finding to post; I recommend approve. Reviewed at <short SHA>. Dismissed: 2 minor, 1
-    disproved, 1 by you (see <report_file>).`, with the actual counts and without those that are zero.
+  - Some were dismissed: `No finding to post; I recommend approve. Reviewed at <short SHA>. Dismissed: 2
+    disproved, 1 excluded, 1 by you (see <report_file>).`, with the actual counts and without those that are zero.
 - On `VERIFY-SHA: FAIL`, say that the author pushed after the review, and do not recommend approval.
 
 Never approve the PR yourself.
