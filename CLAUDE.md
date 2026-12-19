@@ -44,7 +44,7 @@ make test
 ### Resolving gelato findings
 
 When `gelato` flags a string that is not a secret (typically a long path in a test), do not rewrite the code to dodge it.
-Add the finding's signature to `exclude-signatures` in `tartufo.toml`, with a `reason`:
+Add the finding's signature to `exclude-signatures` in `gelato.toml`, with a `reason`:
 
 ```toml
 {signature = "<signature from the report>", reason = "file path in set-up.sh test is not credential"},
