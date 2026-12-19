@@ -27,7 +27,7 @@
    - Is code quality acceptable: naming, structure, error handling, test coverage?
    - If anything is unclear due to unfamiliar technology, use web search before concluding.
 
-7. **Do not post any comments to GitHub.** All output goes to `<report_file>` only.
+7. **Write all output to `<report_file>` only.**
 
 ## Output Format
 
@@ -125,5 +125,3 @@ next_labels:
 ```
 
 Then print: `Session manifest written: <session_file>`
-
-Do not set `notes` in the report's front matter unless the user explicitly asks.

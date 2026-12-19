@@ -105,9 +105,10 @@ Update the report file and session manifest in place (they are the same files us
 - **Unaddressed findings:** Keep their label in `changes_requested` and keep their finding
   summary unchanged.
 - **New findings:** Use `next_labels` from the session manifest's front
-  matter to assign a new, distinct label. Insert the finding summary into the appropriate tier
-  section of the report body. **Do not add the label to `changes_requested` yet** — that happens
-  during the interactive walk-through (`triage.md`) below.
+  matter to assign a new, distinct label; never reuse a label that appears anywhere in the report
+  file. Insert the finding summary into the appropriate tier section of the report body, with the
+  label in its bold heading (e.g. `**[M1] N+1 query in loop** — …`). **Do not add the label
+  to `changes_requested` yet** — that happens during the interactive walk-through (`triage.md`) below.
 
 Update the session manifest file's front matter:
 - Update `next_labels`: for each tier where new findings were assigned, set the value to

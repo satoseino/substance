@@ -28,6 +28,11 @@ CLAUDE.md) name a preferred search tool, use that one. If no web tool is availab
 review without it and say in the report which points could not be verified. Use the results to
 inform your review rather than guessing at behavior.
 
+## Rules for Every Subcommand
+
+- **Do not post any comments to GitHub.** The user posts change requests manually.
+- Do not set `notes` in the report's front matter unless the user explicitly asks.
+
 ---
 
 ## Scripts
