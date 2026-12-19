@@ -91,3 +91,45 @@ skill_arguments_only_in_values_received() { #@test
     done
   done
 }
+
+# Claude Code substitutes variables only in the body of SKILL.md. In a reference
+# file they stay literal, so script commands must stay in SKILL.md.
+reference_files_have_no_skill_substitutions() { #@test
+  local file matches failed=0
+  for file in "$SUBSTANCE_DIR"/claude-plugin/skills/*/references/*.md; do
+    # Without any references/ folder the glob stays literal.
+    [[ -e $file ]] || continue
+    # shellcheck disable=SC2016
+    matches=$(grep -nF -e 'CLAUDE_SKILL_DIR' -e '$ARGUMENTS' -e 'scripts/' -- "$file" || true)
+    if [[ -n $matches ]]; then
+      echo "$file: must not contain CLAUDE_SKILL_DIR, \$ARGUMENTS or scripts/; found:" >&2
+      echo "$matches" >&2
+      failed=1
+    fi
+  done
+  ((failed == 0))
+}
+
+reference_files_are_linked() { #@test
+  local skill_md skill_dir ref file link failed=0
+  for skill_md in "$SUBSTANCE_DIR"/claude-plugin/skills/*/SKILL.md; do
+    skill_dir=$(dirname "$skill_md")
+
+    while IFS= read -r ref; do
+      if [[ -n $ref && ! -f $skill_dir/$ref ]]; then
+        echo "$skill_md: mentions $ref, which does not exist" >&2
+        failed=1
+      fi
+    done < <(grep -oE 'references/[A-Za-z0-9._-]+\.md' "$skill_md" | sort -u)
+
+    for file in "$skill_dir"/references/*; do
+      [[ -e $file ]] || continue
+      link="\${CLAUDE_SKILL_DIR}/references/$(basename "$file")"
+      if ! grep -qF -- "$link" "$skill_md"; then
+        echo "$file: not mentioned in $skill_md as $link" >&2
+        failed=1
+      fi
+    done
+  done
+  ((failed == 0))
+}

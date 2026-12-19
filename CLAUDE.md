@@ -207,6 +207,12 @@ Values received for this invocation (an empty value means the argument was not g
 Commands and templates use a `<name>` placeholder plus an instruction to replace it with the value (e.g.
 `preflight "<spec_path>"`). `test/plugin_manifest.sh` enforces this.
 
+A long skill may move procedures into `references/<file>.md` next to its `SKILL.md`, which lists each file as
+`${CLAUDE_SKILL_DIR}/references/<file>.md` (as in `pr-review/SKILL.md`). Claude Code substitutes nothing in those files:
+`${CLAUDE_SKILL_DIR}` and `$ARGUMENTS` stay literal, and `CLAUDE_SKILL_DIR` is not set in the `Bash` tool's environment.
+Script commands therefore stay in `SKILL.md`, and a reference file names a script without its path.
+`test/plugin_manifest.sh` enforces this too.
+
 ## Testing
 
 The repo's shell code is tested with [bats-core](https://github.com/bats-core/bats-core),
@@ -233,7 +239,9 @@ Conventions:
   - `set_up.sh`: `set-up.sh`. It pins the prefix with a fake `hostname` and must keep `pre-commit` off `PATH` via
     `use_path_without_gh`, so it never touches `.git/hooks`.
   - `plugin_manifest.sh`: the marketplace and plugin manifests (with `jq`), that each skill's frontmatter `name`
-    matches its folder, and that each declared skill argument appears as `$name` only in its "Values received" list.
+    matches its folder, that each declared skill argument appears as `$name` only in its "Values received" list, that
+    no `references/*.md` file contains `CLAUDE_SKILL_DIR`, `$ARGUMENTS` or `scripts/`, and that each skill's reference
+    files and the links to them in its `SKILL.md` match.
   - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
   - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
   - `wdocs.sh`: `wdocs server` and `wdocs open`, with fake `toolkit-serve-md`, `lsof`, `rex` and browser commands. Close
