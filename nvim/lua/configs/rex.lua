@@ -2,9 +2,14 @@
 -- any Rex pane, e.g. claudecode.nvim's. The `clipboard` provider still writes this machine's clipboard; on a remote
 -- host that is the remote one, which the Rex app can't see.
 --
--- `setup()` does not check that nvim runs in Rex; the caller (autocmds.lua) does.
+-- Neither `setup()` nor `copy()` checks that nvim runs in Rex; the callers (autocmds.lua, mappings.lua) do.
 
 local M = {}
+
+-- Send `text` to the Rex app's clipboard. Call it after `setreg()`, which does not fire TextYankPost.
+function M.copy(text)
+  vim.api.nvim_ui_send("\27]52;c;" .. vim.base64.encode(text) .. "\7")
+end
 
 function M.setup()
   local group = vim.api.nvim_create_augroup("sei_rex", { clear = true })
@@ -17,7 +22,7 @@ function M.setup()
         return
       end
       local text = table.concat(ev.regcontents, "\n") .. (ev.regtype == "V" and "\n" or "")
-      vim.api.nvim_ui_send("\27]52;c;" .. vim.base64.encode(text) .. "\7")
+      M.copy(text)
     end,
   })
 end

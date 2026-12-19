@@ -33,7 +33,7 @@ options → autocmds → commands → mappings
 |------|---------|
 | `lua/plugins/*.lua` | lazy.nvim plugin specs (each file returns a table) |
 | `lua/configs/fold.lua` | Layered fold config module (treesitter + LSP); called from `autocmds.lua` |
-| `lua/configs/rex.lua` | Copies yanks and deletes to the Rex app's clipboard (OSC 52); set up from `autocmds.lua` inside Rex only |
+| `lua/configs/rex.lua` | Copies yanks and deletes to the Rex app's clipboard (OSC 52); set up from `autocmds.lua` inside Rex only. `copy()` does the same for text written with `setreg()`, which fires no yank event |
 | `lua/chadrc.lua` | NvChad UI/theme config and Mason package list |
 | `lua/options.lua` | Vim options extending `nvchad.options` |
 | `lua/autocmds.lua` | Autocommands extending `nvchad.autocmds` |

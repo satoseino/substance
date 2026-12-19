@@ -81,6 +81,12 @@ function cases.delete_char()
   sends("normal! x", "h")
 end
 
+function cases.copy_text()
+  setup()
+  require("configs.rex").copy "lua/a.lua"
+  eq({ "\27]52;c;" .. vim.base64.encode "lua/a.lua" .. "\7" }, ui_sent, "nvim_ui_send calls")
+end
+
 function cases.setup_twice_one_handler()
   setup()
   require("configs.rex").setup()

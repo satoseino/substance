@@ -73,6 +73,10 @@ delete_char() { #@test
   _run_case delete_char
 }
 
+copy_text() { #@test
+  _run_case copy_text
+}
+
 setup_twice_one_handler() { #@test
   _run_case setup_twice_one_handler
 }
