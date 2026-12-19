@@ -2,7 +2,8 @@
 -- any Rex pane, e.g. claudecode.nvim's. The `clipboard` provider still writes this machine's clipboard; on a remote
 -- host that is the remote one, which the Rex app can't see.
 --
--- Neither `setup()` nor `copy()` checks that nvim runs in Rex; the callers (autocmds.lua, mappings.lua) do.
+-- Neither `setup()` nor `copy()` checks that nvim runs in Rex; the callers (autocmds.lua, mappings.lua,
+-- plugins/init.lua) do.
 
 local M = {}
 
