@@ -1,5 +1,7 @@
 # Review, Report and Session Manifest
 
+The review process itself posts nothing to GitHub. Only `auto.md` may post, and only after the report is written.
+
 ## Review Process
 
 1. **Verify the local HEAD matches the PR's head commit.**
@@ -88,12 +90,18 @@ appears anywhere in the report file.
 **<Approve | Request Changes | Needs Discussion>** — <one sentence rationale>.
 ```
 
-Write the front matter in its **initial state** as shown above: `pr_url` filled with the actual
-PR URL, `changes_requested: []`, `findings_dismissed: []`, and `notes` left empty.
+Fill `pr_url` with the actual PR URL and leave `notes` empty. The two lists depend on the subcommand:
+
+- `start`: write them in their **initial state** as shown above, `changes_requested: []` and
+  `findings_dismissed: []`. Triage fills them in.
+- `auto`: fill them in from the classification in `auto.md`, Step 3.
 
 ## Session Manifest Generation
 
-After completing the triage (`triage.md`), compute `next_labels` from the findings you just wrote —
+For `start`, do this after completing the triage (`triage.md`). For `auto`, do it together with writing the report,
+before anything is posted.
+
+Compute `next_labels` from the findings you just wrote —
 you already know every label assigned. Take the highest-numbered label per severity tier
 (e.g. if `[C2]` and `[M1]` appear, C→3, M→2). Use 1 for any tier with no findings.
 

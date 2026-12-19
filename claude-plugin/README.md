@@ -20,6 +20,9 @@ after the author pushes fixes. They are in daily use, and their bundled scripts 
         ▼
  /sei:pr-review start ───► triage findings ───► /sei:pr-comment ───► /sei:pr-review followup
    (report + session)       (accept/dismiss)     (post on GitHub)     (did the fixes land?)
+        or                                                                     ▲
+ /sei:pr-review auto ───────────────────────────────────────────────────────────┘
+   (triages and posts itself, asks only about judgment calls)
 
  triaging a private security report
         │
@@ -52,7 +55,7 @@ implemented, and later used as the yardstick in the PR review.
 | [`implement-spec`](skills/implement-spec/SKILL.md) | Implements a spec on the current branch, committing as it goes. Refuses to run on the default branch (or `main`/`master`), on a detached HEAD, or with a dirty tree. | `/sei:implement-spec <spec> [focus]` |
 | [`pr-message`](skills/pr-message/SKILL.md) | Writes a PR title and description from the conversation, ready for `/copy`. | `/sei:pr-message` |
 | [`make-pr`](skills/make-pr/SKILL.md) | Writes the PR title and description from the conversation, pushes the current branch to its only github.com remote, and opens the PR against the default branch with `gh`. Use it instead of `pr-message` when `/copy` cannot reach your clipboard, e.g. over SSH. | `/sei:make-pr` |
-| [`pr-review`](skills/pr-review/SKILL.md) | `start` checks that the local checkout matches the PR head, reviews the diff against a spec, writes a report with labelled findings (`[C1]`, `[M2]`, `[m3]`) and walks you through accepting or dismissing each. `followup` finds your posted comments by label, rates whether each was addressed, and looks for new problems. | `/sei:pr-review start <pr_url> <spec> <report> <session> [focus]`<br>`/sei:pr-review followup <session> [focus]` |
+| [`pr-review`](skills/pr-review/SKILL.md) | `start` checks that the local checkout matches the PR head, reviews the diff against a spec, writes a report with labelled findings (`[C1]`, `[M2]`, `[m3]`) and walks you through accepting or dismissing each. `auto` does the same review but triages the findings itself: it dismisses minor and disproved ones, posts the clear ones as PR comments, asks you only about those that need judgment, and ends with a closing comment or an approve recommendation. `followup` finds your posted comments by label, rates whether each was addressed, and looks for new problems. | `/sei:pr-review start <pr_url> <spec> <report> <session> [focus]`<br>`/sei:pr-review auto <pr_url> <spec> <report> <session> [focus]`<br>`/sei:pr-review followup <session> [focus]` |
 | [`pr-comment`](skills/pr-comment/SKILL.md) | Writes the GitHub comment for an accepted finding, opening with the `This is change request [Xn].` line that `followup` matches on. | `/sei:pr-comment <label>` |
 | [`fetch-single-comment`](skills/fetch-single-comment/SKILL.md) | Fetches one conversation or inline review comment by URL and acts on it, by default judging whether it raises a real concern. The only skill Claude may invoke on its own. | `/sei:fetch-single-comment <url> [instructions]` |
 | [`security-triage`](skills/security-triage/SKILL.md) | Triages a privately reported GitHub security advisory (state `triage`) from a clone of the repository that received it: checks each claim against the code, compares it with the repository's other advisories, derives a CVSS vector, and reports a verdict, the affected versions, the fix surface and the advisory field corrections to make after accepting. Treats the report as untrusted and never runs its PoC. | `/sei:security-triage <advisory_url> <report_file> [focus_prompt]` |
@@ -64,7 +67,8 @@ implemented, and later used as the yardstick in the PR review.
 ## Design choices
 
 - **GitHub writes are opt-in.** Reviews, comments and PR messages are written to local files or printed for `/copy`;
-  you decide what to post. `make-pr` is the one skill that pushes a branch and opens a PR, and only when you invoke it.
+  you decide what to post. `pr-review auto` is the one review command that posts: change requests and one closing
+  comment, only when you invoke it, and it never approves or merges. `make-pr` is the one skill that pushes a branch and opens a PR, and only when you invoke it.
   `security-triage` never writes to GitHub: you accept, close or comment on the advisory yourself. `draft-advisory` is
   the one skill that creates a security advisory, only as a draft, and only when you invoke it. `triage-followup` only
   prints text: you post the reply and paste the advisory text yourself.
@@ -116,7 +120,7 @@ namespace, which a lone skill folder does not get.
 
 | Skill | External tools | Assumptions |
 |---|---|---|
-| `pr-review` | `git`; `gh` >= 2.81.0 (for `gh auth status --json`), authenticated to github.com; `jq` | PRs on github.com only (`scripts/lib/gh-preflight.sh` reads the `github.com` host); invokes `sei:fetch-single-comment` when a focus prompt names a comment URL; uses any available web search tool, else reviews without one; `origin` must be the PR's base repository: `fetch-pr-data` reads the base commit from GitHub and, if it isn't local, fetches objects only from `origin`'s base branch (no refs written) |
+| `pr-review` | `git`; `gh` >= 2.81.0 (for `gh auth status --json`), authenticated to github.com; `jq` | PRs on github.com only (`scripts/lib/gh-preflight.sh` reads the `github.com` host); invokes `sei:fetch-single-comment` when a focus prompt names a comment URL; uses any available web search tool, else reviews without one; `origin` must be the PR's base repository: `fetch-pr-data` reads the base commit from GitHub and, if it isn't local, fetches objects only from `origin`'s base branch (no refs written); `auto` also needs permission to comment on the PR |
 | `fetch-single-comment` | `gh` (authenticated), `jq` | github.com comment URLs |
 | `resolve-squash-conflicts` | `git` (`merge-file`, `ls-remote`, `fetch`) | `origin` serves `refs/pull/<n>/head`, as GitHub does |
 | `implement-spec` | `git` (`symbolic-ref`, `ls-remote`) | Refuses `origin`'s default branch (from `origin/HEAD`, else `git ls-remote`), `main`, `master` and a detached HEAD; fails closed when `origin` exists but its default branch can't be determined; grants itself commits and other state-changing local git commands for the rest of the session, but never `push` |
@@ -127,7 +131,7 @@ namespace, which a lone skill folder does not get.
 | `design-spec`, `write-specs`, `specs-review-loop`, `pr-message`, `pr-comment`, `session-file` | none | — |
 
 - Bundled scripts run with the first `bash` on `PATH` and are tested on Bash 3.2 (stock macOS `/bin/bash`) and Bash 5.
-  They also use `cat`, `sed`, `tr`, `awk`, `grep`, `sort`, `head`, `mktemp`, `rm`, `dirname` and `readlink -f`.
+  They also use `cat`, `sed`, `tr`, `awk`, `grep`, `sort`, `head`, `mktemp`, `rm`, `sleep`, `dirname` and `readlink -f`.
   `readlink -f` needs macOS 12.3+ or GNU coreutils.
 - Tested with Claude Code 2.1.332. No minimum version is claimed.
 - Where specs, reports and sessions go is up to you; every path is an argument. This repo keeps them in a

@@ -9,9 +9,10 @@ no skip option:
 1. Present its label and a brief summary.
 2. Ask the user: accept (post as a change request) or dismiss?
 3. Act on the answer:
-   - **Accept:** The user will manually post a PR review comment whose **complete first paragraph**
-     reads exactly `This is change request [Xn].` — where `[Xn]` is the finding label. This is
-     how Claude links reviewer comments to findings in future `followup` sessions. Add the label
+   - **Accept:** The finding becomes a PR comment whose **complete first paragraph** reads exactly
+     `This is change request [Xn].` — where `[Xn]` is the finding label. This is how Claude links
+     reviewer comments to findings in future `followup` sessions. For `start` and `followup`, the
+     user posts that comment manually; for `auto`, `post-change-requests` posts it. Add the label
      to the `changes_requested` flow sequence in the report's front matter and save the file
      (e.g. `changes_requested: [C1, M2]`).
    - **Dismiss:** Add the label to the `findings_dismissed` flow sequence in the report's front
