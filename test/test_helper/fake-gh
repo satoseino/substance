@@ -8,11 +8,15 @@
 # arguments and M other than GET, the key is `api_<M>_<path>` instead. With
 # `--input F`, F's contents are saved to $FAKE_GH_DIR/<key>.input before the
 # response, so tests can check the exact request body.
+#
+# The calls of each key are numbered from 1. Call N uses the response registered
+# as <key>.N.stdout (with its .exit and .stderr) if there is one, and the <key>
+# response otherwise. Its body is also saved to <key>.N.input.
 
 set -eu -o pipefail
 
 main() {
-  local line key jq_expr="" has_jq=0 code method="" input=""
+  local line key response n=0 jq_expr="" has_jq=0 code method="" input=""
   local -a args=("$@")
   local i
 
@@ -40,18 +44,33 @@ main() {
     else
       key="api_${2//\//_}"
     fi
-    if [[ -n $input ]]; then
-      if [[ $input == - ]]; then
-        cat >"$FAKE_GH_DIR/$key.input"
-      else
-        cat "$input" >"$FAKE_GH_DIR/$key.input"
-      fi
-    fi
   else
     key=""
   fi
 
-  if [[ -z $key || ! -e $FAKE_GH_DIR/$key.stdout ]]; then
+  if [[ -n $key ]]; then
+    if [[ -e $FAKE_GH_DIR/$key.count ]]; then
+      n=$(<"$FAKE_GH_DIR/$key.count")
+    fi
+    n=$((n + 1))
+    echo "$n" >"$FAKE_GH_DIR/$key.count"
+  fi
+
+  if [[ -n $input ]]; then
+    if [[ $input == - ]]; then
+      cat >"$FAKE_GH_DIR/$key.input"
+    else
+      cat "$input" >"$FAKE_GH_DIR/$key.input"
+    fi
+    cat "$FAKE_GH_DIR/$key.input" >"$FAKE_GH_DIR/$key.$n.input"
+  fi
+
+  response="$FAKE_GH_DIR/$key"
+  if [[ -n $key && -e $FAKE_GH_DIR/$key.$n.stdout ]]; then
+    response="$FAKE_GH_DIR/$key.$n"
+  fi
+
+  if [[ -z $key || ! -e $response.stdout ]]; then
     echo "fake-gh: no response registered for: ${line% }" >&2
     exit 1
   fi
@@ -63,26 +82,26 @@ main() {
     fi
   done
 
-  if [[ -s $FAKE_GH_DIR/$key.stderr ]]; then
-    cat "$FAKE_GH_DIR/$key.stderr" >&2
+  if [[ -s $response.stderr ]]; then
+    cat "$response.stderr" >&2
   fi
 
   if ((has_jq)); then
     local result
     # -c: real gh prints object/array results compact on a non-TTY stdout.
-    result="$(jq -rc "$jq_expr" <"$FAKE_GH_DIR/$key.stdout")"
+    result="$(jq -rc "$jq_expr" <"$response.stdout")"
     if [[ $result == null ]]; then
       echo
     else
       printf '%s\n' "$result"
     fi
   else
-    cat "$FAKE_GH_DIR/$key.stdout"
+    cat "$response.stdout"
   fi
 
   code=0
-  if [[ -e $FAKE_GH_DIR/$key.exit ]]; then
-    code="$(<"$FAKE_GH_DIR/$key.exit")"
+  if [[ -e $response.exit ]]; then
+    code="$(<"$response.exit")"
   fi
   exit "${code:-0}"
 }

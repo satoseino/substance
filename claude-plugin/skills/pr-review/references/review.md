@@ -1,9 +1,13 @@
 # Review, Report and Session Manifest
 
+The review process itself posts nothing to GitHub. Only `auto.md` may post, and only after the report is written.
+
 ## Review Process
 
 1. **Verify the local HEAD matches the PR's head commit.**
-   Run `verify-sha` (see Scripts in `SKILL.md`) with `<pr_url>`.
+   Run `verify-sha` (see Scripts in `SKILL.md`) with `<pr_url>`. Once it passes, note the output of
+   `git rev-parse HEAD` right away: it is the `reviewed_sha` of the session manifest, and the user may switch or pull
+   branches before the manifest is written.
 
 2. **Read the spec.** Open `<spec_file>` with the `Read` tool. Extract the intended behavior,
    acceptance criteria, and any explicitly called-out focus areas. Keep these in mind throughout.
@@ -88,14 +92,23 @@ appears anywhere in the report file.
 **<Approve | Request Changes | Needs Discussion>** — <one sentence rationale>.
 ```
 
-Write the front matter in its **initial state** as shown above: `pr_url` filled with the actual
-PR URL, `changes_requested: []`, `findings_dismissed: []`, and `notes` left empty.
+Fill `pr_url` with the actual PR URL and leave `notes` empty. The two lists depend on the subcommand:
+
+- `start`: write them in their **initial state** as shown above, `changes_requested: []` and
+  `findings_dismissed: []`. Triage fills them in.
+- `auto`: fill them in from the classification in `auto.md`, Step 3.
 
 ## Session Manifest Generation
 
-After completing the triage (`triage.md`), compute `next_labels` from the findings you just wrote —
+For `start`, do this after completing the triage (`triage.md`). For `auto`, do it together with writing the report,
+before anything is posted.
+
+Compute `next_labels` from the findings you just wrote —
 you already know every label assigned. Take the highest-numbered label per severity tier
 (e.g. if `[C2]` and `[M1]` appear, C→3, M→2). Use 1 for any tier with no findings.
+
+`reviewed_sha` is the commit that passed the SHA check at the start of the review. `followup` uses it to see what changed
+since.
 
 Write a session manifest file to `<session_file>` (create parent directories with `mkdir -p` if needed):
 
@@ -104,6 +117,7 @@ Write a session manifest file to `<session_file>` (create parent directories wit
 load:
   - <spec_file — path relative to CWD>
   - <report_file — path relative to CWD>
+reviewed_sha: <full SHA of the reviewed commit>
 next_labels:
   C: <computed next Critical number>
   M: <computed next Major number>

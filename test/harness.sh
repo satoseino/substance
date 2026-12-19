@@ -187,3 +187,54 @@ fake_gh_saves_input_body() { #@test
   run cat "$FAKE_GH_DIR/api_POST_repos_o_r_x.input"
   assert_output '{"a":"b c"}'
 }
+
+fake_gh_respond_nth_overrides_one_call() { #@test
+  use_fake_gh
+  fake_gh_respond api_POST_repos_o_r_x '{"n":"default"}'
+  fake_gh_respond_nth api_POST_repos_o_r_x 2 '' 1 'HTTP 422'
+  fake_gh_respond api_repos_o_r_x '{"n":"get"}'
+
+  run gh api repos/o/r/x --method POST
+  assert_success
+  assert_output '{"n":"default"}'
+
+  # Calls are numbered per key.
+  run gh api repos/o/r/x
+  assert_output '{"n":"get"}'
+
+  run --separate-stderr gh api repos/o/r/x --method POST
+  assert_failure 1
+  assert_equal "$stderr" 'HTTP 422'
+
+  run gh api repos/o/r/x --method POST --jq .n
+  assert_success
+  assert_output 'default'
+}
+
+fake_gh_respond_nth_needs_no_default() { #@test
+  use_fake_gh
+  fake_gh_respond_nth api_repos_o_r_x 1 '{"a":1}'
+
+  run gh api repos/o/r/x
+  assert_success
+  assert_output '{"a":1}'
+
+  run --separate-stderr gh api repos/o/r/x
+  assert_failure
+  [[ $stderr == *"fake-gh: no response registered"* ]]
+}
+
+fake_gh_saves_input_body_per_call() { #@test
+  use_fake_gh
+  fake_gh_respond api_POST_repos_o_r_x '{}'
+
+  gh api repos/o/r/x --method POST --input - <<<'one'
+  gh api repos/o/r/x --method POST --input - <<<'two'
+
+  run cat "$FAKE_GH_DIR/api_POST_repos_o_r_x.1.input"
+  assert_output 'one'
+  run cat "$FAKE_GH_DIR/api_POST_repos_o_r_x.2.input"
+  assert_output 'two'
+  run cat "$FAKE_GH_DIR/api_POST_repos_o_r_x.input"
+  assert_output 'two'
+}

@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
+# _pr_comments_jq_defs comes from lib/pr-comments.sh.
+# shellcheck disable=SC2154
 
 set -eu -o pipefail
 
-source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/lib/gh-preflight.sh"
+_lib_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/lib"
+source "$_lib_dir/gh-preflight.sh"
+source "$_lib_dir/pr-comments.sh"
 
 _pr_url_regex='^https://github\.com/([^/]+)/([^/]+)/pull/([0-9]+)/?$'
 
@@ -11,16 +15,10 @@ _pr_url_regex='^https://github\.com/([^/]+)/([^/]+)/pull/([0-9]+)/?$'
 # always points at the thread root), keeps only threads/comments with the
 # current gh user's "This is change request [Xn]." signal in the first
 # paragraph, and orders the result by severity tier (C, M, m) then number.
+# `author_comments` are the PR author's own plain comments that can be replies:
+# those created after the first labelled comment.
 # shellcheck disable=SC2016
 _jq_program='
-def norm: gsub("\r"; "");
-def first_para: (.body | norm | split("\n\n") | .[0]);
-def label_of:
-  first_para as $p
-  | if ($p | test("^This is change request \\[[A-Za-z0-9]+\\]\\.$"))
-    then ($p | capture("^This is change request \\[(?<l>[A-Za-z0-9]+)\\]\\.$") | .l)
-    else null
-    end;
 def tier_rank:
   if (.[0:1] == "C") then 0
   elif (.[0:1] == "M") then 1
@@ -29,7 +27,9 @@ def tier_rank:
   end;
 def num_part: (.[1:] | tonumber? // 0);
 
-(
+$inline[0] as $inline
+| $issue[0] as $issue
+| (
   $inline
   | map(. + {author: .user.login, thread_root: (.in_reply_to_id // .id)})
   | group_by(.thread_root)
@@ -61,25 +61,24 @@ def num_part: (.[1:] | tonumber? // 0);
     | (add // [])
   ) as $ordered_items
 | ([$ordered_items[].label] | unique) as $found_labels
+| ([($inline + $issue)[] | select(.user.login == $login and label_of != null) | .created_at] | min) as $first_labelled
 | {
     items: $ordered_items,
+    author_comments: (
+      $issue
+      | map(
+          select($first_labelled != null and .user.login == $pr_author and .created_at > $first_labelled)
+          | select((.user.login == $login and label_of != null) | not)
+          | {created_at, body: (.body|norm)}
+        )
+      | sort_by(.created_at)
+    ),
     label_map: ($ARGS.positional | map({label: ., found: (. as $r | ($found_labels | index($r)) != null)}))
   }
 '
 
 _render_blockquote() {
   sed -e 's/^/> /' -e 's/^> $/>/'
-}
-
-_gh_api_paginated() {
-  local endpoint=$1 stderr_file=$2
-  local raw
-
-  if ! raw=$(gh api "$endpoint" --paginate --slurp 2>"$stderr_file"); then
-    return 1
-  fi
-
-  jq 'flatten(1)' <<<"$raw"
 }
 
 main() {
@@ -91,11 +90,12 @@ Fetch reviewer comments — authored by the current `gh`-authenticated GitHub
 user — on a GitHub PR via the `gh` CLI: inline review threads and issue/PR-
 level comments (review-level "reviews" are not fetched). Only threads/
 comments whose comment opens with the exact first paragraph `This is change
-request [Xn].` are kept. On success, writes a fixed plain-text format to a
-temporary file and prints that file's absolute path to stdout. Requires the
-`gh` CLI (>= 2.81.0) to be installed and authenticated; on any failure
-(missing gh, unsupported gh version, not logged in, or a GitHub API error)
-prints `ERROR: <reason>` to stdout instead.
+request [Xn].` are kept. The PR author's own issue-level comments created after
+the first of those are added in a last section, since they may be replies. On
+success, writes a fixed plain-text format to a temporary file and prints that
+file's absolute path to stdout. Requires the `gh` CLI (>= 2.81.0) to be
+installed and authenticated; on any failure (missing gh, unsupported gh
+version, not logged in, or a GitHub API error) prints `ERROR: <reason>` to stdout instead.
 
 ARGUMENTS:
     PR_URL      Full URL to the GitHub pull request, e.g.
@@ -152,24 +152,34 @@ EOF
 
   local owner=${BASH_REMATCH[1]} repo=${BASH_REMATCH[2]} number=${BASH_REMATCH[3]}
 
-  stderr_file=$(mktemp)
-  trap 'rm -f "$stderr_file"' EXIT
+  # A global, not a local: the EXIT trap runs after main has returned.
+  work_dir=$(mktemp -d)
+  trap 'rm -rf "$work_dir"' EXIT
+  local stderr_file="$work_dir/stderr"
 
-  local inline_flat issue_flat
-  if ! inline_flat=$(_gh_api_paginated "repos/$owner/$repo/pulls/$number/comments" "$stderr_file"); then
+  if ! _gh_api_paginated "repos/$owner/$repo/pulls/$number/comments" "$stderr_file" >"$work_dir/inline.json"; then
     echo "ERROR: $(<"$stderr_file")"
 
     return 0
   fi
 
-  if ! issue_flat=$(_gh_api_paginated "repos/$owner/$repo/issues/$number/comments" "$stderr_file"); then
+  if ! _gh_api_paginated "repos/$owner/$repo/issues/$number/comments" "$stderr_file" >"$work_dir/issue.json"; then
+    echo "ERROR: $(<"$stderr_file")"
+
+    return 0
+  fi
+
+  local pr_author
+  if ! pr_author=$(gh api "repos/$owner/$repo/pulls/$number" --jq '.user.login' 2>"$stderr_file"); then
     echo "ERROR: $(<"$stderr_file")"
 
     return 0
   fi
 
   local result
-  result=$(jq -n --argjson inline "$inline_flat" --argjson issue "$issue_flat" --arg login "$login" --args "$_jq_program" -- "${labels[@]}")
+  result=$(jq -n --slurpfile inline "$work_dir/inline.json" --slurpfile issue "$work_dir/issue.json" \
+    --arg login "$login" --arg pr_author "$pr_author" \
+    --args "$_pr_comments_jq_defs$_jq_program" -- "${labels[@]}")
 
   local outfile
   outfile=$(mktemp)
@@ -231,6 +241,21 @@ EOF
       for u in "${unlinked[@]}"; do
         echo "- [$u]"
       done
+    fi
+
+    if jq -e '.author_comments | length > 0' <<<"$result" >/dev/null; then
+      echo
+      echo "## Comments by the PR author (not linked to a label):"
+
+      local comment
+      while IFS= read -r comment; do
+        echo
+        echo "CREATED: $(jq -r '.created_at' <<<"$comment")"
+        echo
+        jq -r '.body' <<<"$comment" | _render_blockquote
+        echo
+        echo "---"
+      done < <(jq -c '.author_comments[]' <<<"$result")
     fi
   } >"$outfile"
 
