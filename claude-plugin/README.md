@@ -135,7 +135,7 @@ namespace, which a lone skill folder does not get.
   `readlink -f` needs macOS 12.3+ or GNU coreutils.
 - Tested with Claude Code 2.1.332. No minimum version is claimed.
 - Where specs, reports and sessions go is up to you; every path is an argument. This repo keeps them in a
-  `.working-docs/` folder that [`wdocs`](../bin/wdocs) scaffolds.
+  docs tree that [`wdocs`](../bin/wdocs) scaffolds and symlinks as `.working-docs`.
 
 ## Tests
 

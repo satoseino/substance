@@ -9,7 +9,7 @@ _new() {
     cat <<'EOF'
 Usage: wdocs new [-h] [ROOT_DIR]
 
-Create a working docs directory at ROOT_DIR. Defaults to the .working-docs/ directory under CWD.
+Create a working docs directory at ROOT_DIR. Defaults to CWD.
 Each subfolder gets an empty .gitkeep file, so that Git tracks it.
 
 ARGUMENTS:
@@ -22,35 +22,27 @@ EOF
     return 0
   fi
 
-  local tree_root
-
-  if (($# == 0)); then
-    mkdir -p .working-docs
-
-    tree_root=./.working-docs
-  elif (($# == 1)); then
-    tree_root="$1"
-
-    if ! [[ -d "$tree_root" ]]; then
-      sei::log_error "$tree_root is not an existing directory"
-
-      return 1
-    fi
-  else
+  if (($# > 1)); then
     sei::log_error "wdocs new accepts only one optional positional argument ROOT_DIR"
 
     return 1
   fi
 
-  cd "$tree_root"
+  local tree_root="${1:-.}"
 
-  if [[ -r "README.md" ]]; then
+  if ! [[ -d "$tree_root" ]]; then
+    sei::log_error "$tree_root is not an existing directory"
+
+    return 1
+  fi
+
+  if [[ -r "$tree_root/README.md" ]]; then
     sei::log_error "A README.md file already exists at working docs root folder $tree_root"
 
     return 1
   fi
 
-  cat >README.md <<'EOF'
+  cat >"$tree_root/README.md" <<'EOF'
 # Working Docs
 
 **IMPORTANT: Do not treat any file in this doc tree as a definitive description of the system being built!**
@@ -59,15 +51,26 @@ To move fast, we might not update the spec files afterwards. That is why they ar
 
 EOF
 
-  mkdir -p spec session review
-  touch {spec,session,review}/.gitkeep
-
   local -a directories
   mapfile -t directories < <(printf "%s\n" research note investigation | fzf -m --height=50% --layout=reverse)
 
-  if ((${#directories[@]} > 0)); then
-    mkdir -p "${directories[@]}"
-    touch "${directories[@]/%//.gitkeep}"
+  directories+=(spec session review)
+
+  local subdir
+
+  for subdir in "${directories[@]}"; do
+    mkdir -p "$tree_root/$subdir"
+
+    touch "$tree_root/${subdir/%//.gitkeep}"
+  done
+
+  if ! [[ -e "$tree_root/spec/no-spec-pr.md" ]]; then
+    cat >"$tree_root/spec/no-spec-pr.md" <<'EOF'
+# PR Without Formal Spec
+
+There is no formal spec for this PR. Rely on the PR message and the code changes.
+
+EOF
   fi
 }
 
