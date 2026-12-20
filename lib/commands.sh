@@ -109,35 +109,7 @@ sei-ip() {
   printf "\n"
 }
 
-daily-updates() {
-  subp
-
-  claude update
-
-  brew update
-
-  local upgrade
-  printf "\n"
-  read -r -p $'\033[36mContinue? [Y/n]:\033[0m ' upgrade
-
-  if [[ "${upgrade:-y}" == [Yy] ]]; then
-    printf "\n"
-
-    brew upgrade
-  fi
-}
-
 if [[ "$(uname -s)" == "Darwin" ]]; then
-  rsub() {
-    rt substance-workspace || return 1
-
-    rt -b substance || return 1
-
-    cd "$HOME/.config/substance" || return 1
-
-    rex window new sei-working-docs -c "$HOME/projects/sei-working-docs" >/dev/null || return 1
-  }
-
   ls-jdk() {
     /usr/libexec/java_home -V
   }

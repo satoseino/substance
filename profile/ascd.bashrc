@@ -22,4 +22,24 @@ source "$SEI_SUBSTANCE_DIR/lib/rw.sh"
 source "$SEI_SUBSTANCE_DIR/lib/jarvis-logs.sh"
 source "$SEI_SUBSTANCE_DIR/lib/jarvis-dc.sh"
 source "$SEI_SUBSTANCE_DIR/lib/jarvis-pf.sh"
+
+daily-updates() {
+  subp
+
+  git -C "$HOME/personal/sei-working-docs" pull
+
+  claude update
+
+  brew update
+
+  local upgrade
+  printf "\n"
+  read -r -p $'\033[36mContinue? [Y/n]:\033[0m ' upgrade
+
+  if [[ "${upgrade:-y}" == [Yy] ]]; then
+    printf "\n"
+
+    brew upgrade
+  fi
+}
 # ------------------------------------------------------------------------

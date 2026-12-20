@@ -22,4 +22,34 @@ source "$SEI_SUBSTANCE_DIR/lib/rw.sh"
 source "$SEI_SUBSTANCE_DIR/lib/jarvis-logs.sh"
 source "$SEI_SUBSTANCE_DIR/lib/jarvis-dc.sh"
 source "$SEI_SUBSTANCE_DIR/lib/jarvis-pf.sh"
+
+rsub() {
+  rt substance-workspace || return 1
+
+  rt -b substance || return 1
+
+  cd "$HOME/.config/substance" || return 1
+
+  rex window new sei-working-docs -c "$HOME/projects/sei-working-docs" >/dev/null || return 1
+}
+
+daily-updates() {
+  subp
+
+  git -C "$HOME/projects/sei-working-docs" pull
+
+  claude update
+
+  brew update
+
+  local upgrade
+  printf "\n"
+  read -r -p $'\033[36mContinue? [Y/n]:\033[0m ' upgrade
+
+  if [[ "${upgrade:-y}" == [Yy] ]]; then
+    printf "\n"
+
+    brew upgrade
+  fi
+}
 # ------------------------------------------------------------------------
