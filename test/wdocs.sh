@@ -182,9 +182,22 @@ new_adds_gitkeep_to_default_folders_without_selection() { #@test
   run "$WDOCS" new
 
   [ "$status" -eq 0 ]
-  cd .working-docs || return 1
   [ "$(find . -name .gitkeep -type f -empty | sort)" = "$(printf './%s/.gitkeep\n' review session spec)" ]
+  # Also proves that no .working-docs folder is created.
   [ "$(find . -mindepth 1 -type d | wc -l)" -eq 3 ]
+  [ -s README.md ]
+  [ -s spec/no-spec-pr.md ]
+}
+
+new_keeps_existing_no_spec_file() { #@test
+  _install_fake_fzf
+  mkdir -p "$BATS_TEST_TMPDIR/docs/spec"
+  echo "mine" >"$BATS_TEST_TMPDIR/docs/spec/no-spec-pr.md"
+
+  run "$WDOCS" new "$BATS_TEST_TMPDIR/docs"
+
+  assert_success
+  assert_equal "$(<"$BATS_TEST_TMPDIR/docs/spec/no-spec-pr.md")" "mine"
 }
 
 up_starts_one_server() { #@test
