@@ -135,7 +135,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 
     cd "$HOME/.config/substance" || return 1
 
-    rex window new substance-working-docs -c "$HOME/projects/substance-working-docs" >/dev/null || return 1
+    rex window new sei-working-docs -c "$HOME/projects/sei-working-docs" >/dev/null || return 1
   }
 
   ls-jdk() {
