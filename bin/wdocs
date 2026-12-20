@@ -10,6 +10,7 @@ _new() {
 Usage: wdocs new [-h] [ROOT_DIR]
 
 Create a working docs directory at ROOT_DIR. Defaults to the .working-docs/ directory under CWD.
+Each subfolder gets an empty .gitkeep file, so that Git tracks it.
 
 ARGUMENTS:
     ROOT_DIR     Root directory to create working docs in
@@ -59,12 +60,14 @@ To move fast, we might not update the spec files afterwards. That is why they ar
 EOF
 
   mkdir -p spec session review
+  touch {spec,session,review}/.gitkeep
 
   local -a directories
   mapfile -t directories < <(printf "%s\n" research note investigation | fzf -m --height=50% --layout=reverse)
 
   if ((${#directories[@]} > 0)); then
     mkdir -p "${directories[@]}"
+    touch "${directories[@]/%//.gitkeep}"
   fi
 }
 

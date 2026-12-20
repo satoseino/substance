@@ -148,6 +148,45 @@ assert_server_count() {
   assert_equal "${#records[@]}" "$1"
 }
 
+# Install an fzf that selects the given items, or exits like a cancelled one if there are none.
+_install_fake_fzf() {
+  {
+    echo '#!/usr/bin/env bash'
+    echo 'cat >/dev/null'
+    if (($# > 0)); then
+      printf 'echo %q\n' "$@"
+    else
+      echo 'exit 130'
+    fi
+  } >"$FAKE_BIN/fzf"
+  chmod +x "$FAKE_BIN/fzf"
+}
+
+new_adds_gitkeep_to_default_and_selected_folders() { #@test
+  _install_fake_fzf research investigation
+  mkdir "$BATS_TEST_TMPDIR/docs"
+
+  run "$WDOCS" new "$BATS_TEST_TMPDIR/docs"
+
+  [ "$status" -eq 0 ]
+  cd "$BATS_TEST_TMPDIR/docs" || return 1
+  [ "$(find . -name .gitkeep -type f -empty | sort)" = "$(printf './%s/.gitkeep\n' investigation research review session spec)" ]
+  [ ! -e note ]
+}
+
+new_adds_gitkeep_to_default_folders_without_selection() { #@test
+  _install_fake_fzf
+  mkdir "$BATS_TEST_TMPDIR/project"
+  cd "$BATS_TEST_TMPDIR/project" || return 1
+
+  run "$WDOCS" new
+
+  [ "$status" -eq 0 ]
+  cd .working-docs || return 1
+  [ "$(find . -name .gitkeep -type f -empty | sort)" = "$(printf './%s/.gitkeep\n' review session spec)" ]
+  [ "$(find . -mindepth 1 -type d | wc -l)" -eq 3 ]
+}
+
 up_starts_one_server() { #@test
   export TOOLKIT_SERVE_MD_PORT=18091
 
