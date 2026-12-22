@@ -7,7 +7,7 @@ export SEI_AWS_REGIONS="us-east-1"
 
 # Markdown server (toolkit-serve-md, managed by `wdocs server`).
 # `:`-separated absolute folders whose .md files may be served. Run `wdocs server down` after changing it.
-export TOOLKIT_SERVE_MD_ROOTS="$HOME/projects/:$SEI_SUBSTANCE_DIR/"
+export TOOLKIT_SERVE_MD_ROOTS="$HOME/projects/:$HOME/personal/:$SEI_SUBSTANCE_DIR/"
 # The port must be unique across profiles: Rex may hold another machine's port on this one to forward it.
 export TOOLKIT_SERVE_MD_PORT="18092"
 # ------------------------------------------------------------------------
