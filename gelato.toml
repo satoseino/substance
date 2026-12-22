@@ -44,4 +44,5 @@ exclude-signatures = [
     {signature = "8c75a3629bb6aa7125ede39ac3fee533edeae992cbd5d33793dc31c5d5cef176", reason = "script path in remerge-auto test is not credential"},
     {signature = "0f3a071d72327b096e911f8610c7392d6bb45d5258a7e6c0c8f4e47f6f37b853", reason = "file path in wdocs.sh test is not credential"},
     {signature = "829e383083879ba74b5bb743ab920fe7a818a12225713116fe2f165402bf3202", reason = "file path in wdocs.sh test is not credential"},
+    {signature = "9888fabd42f1eed0a2c1ee2546c2a6d747f332d9df15e7e670f7f79cc3221fbe", reason = "file path in rex-tree test is not credential"},
 ]

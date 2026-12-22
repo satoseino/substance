@@ -1,0 +1,26 @@
+_sei_rex_tree::complete() {
+  local cur prev
+  # Labels may contain @ and :, which readline treats as word breaks.
+  _get_comp_words_by_ref -n "@:" cur prev
+
+  if [[ $prev == -S ]]; then
+    local label quoted
+    while IFS= read -r label; do
+      printf -v quoted "%q" "$label"
+      # The typed word may already have escaped characters, e.g. after an earlier completion.
+      if [[ $label == "$cur"* || $quoted == "$cur"* ]]; then
+        # Readline replaces only $2, the part after the last word break.
+        COMPREPLY+=("${quoted#"${cur%"$2"}"}")
+      fi
+    done < <(
+      echo local
+      rex --timeout 1s --autostart=false hosts --json 2>/dev/null | jq -r '.hosts[].host.label' 2>/dev/null
+    )
+  elif [[ $cur == -* ]]; then
+    compgen -V COMPREPLY -W "-A -S -h" -- "$cur"
+  fi
+
+  return 0
+} && complete -F _sei_rex_tree::complete rex-tree
+
+# vim: set ft=bash :

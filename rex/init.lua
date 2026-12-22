@@ -4,6 +4,10 @@
 rex.bind("cmd+pagedown", "client.tab.next")
 rex.bind("cmd+pageup", "client.tab.previous")
 
+-- Go back to the pane I was in before this one, in any tab or session, and forward again, like browser history.
+rex.bind("cmd+;", "client.navigate.back")
+rex.bind("cmd+'", "client.navigate.forward")
+
 -- Splits, as Ghostty's defaults: side by side (like Vim's :vsplit), and stacked.
 rex.bind("cmd+d", "pane.split.right")
 rex.bind("shift+cmd+d", "pane.split.down")
