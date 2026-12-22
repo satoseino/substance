@@ -94,7 +94,9 @@ assert_fails_with() {
 
 # comment LABEL URL [BODY] — print an existing comment by the current user.
 comment() {
-  jq -n --arg body "${3:-$'This is change request ['"$1"$'].\n\nProblem '"$1"$' with `code`.'}" --arg url "$2" \
+  # Not inside "${3:-...}": $'...' does not quote there, so Bash would run `code`.
+  local default_body=$'This is change request ['"$1"$'].\n\nProblem '"$1"$' with `code`.'
+  jq -n --arg body "${3:-$default_body}" --arg url "$2" \
     '{user: {login: "reviewer"}, html_url: $url, body: $body}'
 }
 
