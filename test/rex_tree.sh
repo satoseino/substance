@@ -24,8 +24,9 @@ setup() {
   _sessions local
 }
 
-# The fake reads $FAKE_REX/hosts, $FAKE_REX/<host>/sessions and $FAKE_REX/<host>/<session id>. A missing file is a
-# failure, so a host without a folder is unreachable.
+# The fake reads $FAKE_REX/hosts, $FAKE_REX/<host>/sessions and $FAKE_REX/<host>/<session id>. A host without a folder is
+# unreachable, and a session without a file no longer exists. Inspecting a session times out if <session id>.timeout
+# exists. Like rex, the fake connects to $REX_SERVER without --server, and fails if that is not a local socket.
 _install_fake_rex() {
   cat >"$BATS_TEST_TMPDIR/fake-rex-bin/rex" <<'EOF'
 #!/usr/bin/env bash
@@ -46,6 +47,22 @@ hosts) file="$FAKE_REX/hosts" ;;
 "session inspect "*) file="$FAKE_REX/$host/${args[2]}" ;;
 *) echo "fake rex: unexpected: ${args[*]}" >&2; exit 99 ;;
 esac
+if [[ $host == local && ${args[0]} != hosts && -n ${REX_SERVER:-} && $REX_SERVER != unix://* ]]; then
+  echo "Error: REX_SERVER: connecting to $REX_SERVER" >&2
+  exit 4
+fi
+if [[ ${args[1]:-} == inspect && -e $file.timeout ]]; then
+  echo "Error: timed out" >&2
+  exit 4
+fi
+if [[ ${args[1]:-} == inspect && ! -e $file ]]; then
+  echo "Error: session target \"${args[2]}\" not found" >&2
+  exit 3
+fi
+if [[ -e $FAKE_REX/$host.error ]]; then
+  cat "$FAKE_REX/$host.error" >&2
+  exit 4
+fi
 if [[ ! -e $file ]]; then
   printf 'Error: host "%s" could not be reached:\n  %s.example: timed out\n' "$host" "$host" >&2
   exit 4
@@ -218,6 +235,73 @@ numbers_tabs_across_sessions() { #@test
 3: c
 4: d
 5: e"
+}
+
+does_not_number_tabs_below_a_session_that_timed_out() { #@test
+  _sessions local one slow two
+  _view local one "a=p"
+  _view local two "b=p" "c=p"
+  touch "$FAKE_REX/local/s-slow.timeout"
+
+  run "$REX_TREE"
+
+  assert_success
+  assert_output "local
+├── one
+│   └── 1: a *
+│       └── p
+├── slow
+│   └── (details unavailable)
+└── two
+    ├── ?: b *
+    │   └── p
+    └── ?: c
+        └── p"
+}
+
+ignores_a_remote_rex_server() { #@test
+  REX_SERVER=https://studio run "$REX_TREE"
+  assert_success
+  assert_output "local
+└── (no sessions)"
+
+  REX_SERVER=unix:///rex.sock run "$REX_TREE"
+  assert_success
+}
+
+strips_the_error_prefix_from_the_reason() { #@test
+  echo "Error: no server is running" >"$FAKE_REX/local.error"
+
+  run "$REX_TREE"
+
+  assert_failure 1
+  assert_output "local
+└── (unreachable: no server is running)"
+}
+
+# _complete WORD: complete `rex-tree -S WORD`, and print the replies. The stub stands in for bash-completion.
+_complete() {
+  # shellcheck disable=SC2016
+  bash -c '
+    _get_comp_words_by_ref() { cur=$word prev=-S; }
+    word=$2
+    source "$1"
+    _sei_rex_tree::complete rex-tree "$word" -S
+    printf "%s\n" "${COMPREPLY[@]}"
+  ' _ "$SUBSTANCE_DIR/completions/rex-tree" "$1"
+}
+
+completes_host_labels() { #@test
+  _hosts "me@studio" "my devbox"
+
+  run _complete my
+  assert_output "my\\ devbox"
+
+  run _complete "my\\ d"
+  assert_output "my\\ devbox"
+
+  run _complete me@st
+  assert_output "me@studio"
 }
 
 strips_control_characters_from_labels() { #@test

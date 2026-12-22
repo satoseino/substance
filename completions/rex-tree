@@ -4,12 +4,13 @@ _sei_rex_tree::complete() {
   _get_comp_words_by_ref -n "@:" cur prev
 
   if [[ $prev == -S ]]; then
-    local label
+    local label quoted
     while IFS= read -r label; do
-      if [[ $label == "$cur"* ]]; then
-        printf -v label "%q" "$label"
+      printf -v quoted "%q" "$label"
+      # The typed word may already have escaped characters, e.g. after an earlier completion.
+      if [[ $label == "$cur"* || $quoted == "$cur"* ]]; then
         # Readline replaces only $2, the part after the last word break.
-        COMPREPLY+=("${label#"${cur%"$2"}"}")
+        COMPREPLY+=("${quoted#"${cur%"$2"}"}")
       fi
     done < <(
       echo local

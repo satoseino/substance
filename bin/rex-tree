@@ -12,7 +12,27 @@ _rex() {
   local label="$1"
   shift 1
 
+  # REX_SERVER is the default server. Ignore it if it may name another machine. In a Rex terminal, it is a local socket.
+  if [[ -z $label && ${REX_SERVER:-} != unix://* ]]; then
+    local -x REX_SERVER=""
+  fi
+
   rex --timeout 3s --autostart=false ${label:+"--server=$label"} "$@"
+}
+
+# Save the details of a session to FILE: `null` if the session no longer exists, or `{"failed": true}` if rex failed for
+# another reason, such as a timeout.
+_fetch_view() {
+  local file="$1" label="$2" id="$3" status=0
+
+  _rex "$label" session inspect "$id" --json >"$file" 2>/dev/null || status=$?
+
+  # rex exits with 3 when the session is not found.
+  if ((status == 3)); then
+    echo null >"$file"
+  elif ((status != 0)); then
+    echo '{"failed": true}' >"$file"
+  fi
 }
 
 # Save what the host reports under DIR: `sessions` (the session list), `view-<n>` (the details of the nth session), and
@@ -31,8 +51,7 @@ _fetch_host() {
 
   local i
   for i in "${!ids[@]}"; do
-    # A session may end after it was listed. The tree then shows it without details.
-    _rex "$label" session inspect "${ids[i]}" --json >"$dir/view-$i" 2>/dev/null || echo null >"$dir/view-$i" &
+    _fetch_view "$dir/view-$i" "$label" "${ids[i]}" &
   done
 
   wait
@@ -74,9 +93,10 @@ _print_host() {
         | {text: ((.label | clean) + (.block_id == $own_block | own_mark("pane"))), children: []}];
 
     # $before is the number of tabs in the sessions above. Cmd+N in Rex counts tabs across sessions, not within one.
+    # It is null when a session above could not be inspected, so its number of tabs is unknown.
     def session($listed; $before):
       ($listed.label | clean) as $label
-      | if . == null then
+      | if . == null or .failed then
           {text: $label, children: [{text: "(details unavailable)", children: []}]}
         else
           .active_window_id as $active
@@ -89,7 +109,7 @@ _print_host() {
                 | .key as $i
                 | .value
                 | {
-                    text: "\($before + $i + 1): \(.label | clean)\(if .window_id == $active then " *" else "" end)",
+                    text: "\(if $before == null then "?" else $before + $i + 1 end): \(.label | clean)\(if .window_id == $active then " *" else "" end)",
                     children: panes
                   }
               ]
@@ -100,7 +120,7 @@ _print_host() {
     | ($title | clean),
       (
         if ($files | length) == 0 then
-          [{text: "(unreachable: \($reason | clean | sub("^\\s+"; "")))", children: []}]
+          [{text: "(unreachable: \($reason | clean | sub("^\\s*(Error: )?"; "")))", children: []}]
         elif ($files[0].sessions | length) == 0 then
           [{text: "(no sessions)", children: []}]
         else
@@ -108,7 +128,9 @@ _print_host() {
             $files[0].sessions
             | to_entries[]
             | .value as $listed
-            | ([$files[1:.key + 1][] | .windows // [] | length] | add // 0) as $before
+            | $files[1:.key + 1] as $above
+            | (if any($above[]; . != null and .failed) then null
+               else [$above[] | .windows // [] | length] | add // 0 end) as $before
             | $files[.key + 1]
             | session($listed; $before)
           ]
@@ -130,7 +152,7 @@ Usage: rex-tree [-h] [-A | -S HOST]
 Show the Rex sessions of this machine as a tree, with the tabs and panes of each. * marks the active tab of a session.
 
 Tabs are numbered from top to bottom across all sessions of a host, to match Cmd+1 to Cmd+8 in Rex. Cmd+9 goes to the
-last tab, whatever its number is.
+last tab, whatever its number is. A tab is numbered "?" if the details of a session above it could not be fetched.
 
 A host that does not answer within 3 seconds is shown as unreachable. Return 1 if no host could be reached.
 
