@@ -25,3 +25,11 @@ augroup MarkdownShowFile
   autocmd FileType markdown call s:SetupMarkdownMappings()
 augroup END
 " ----------------------------------------------------------------------------
+" For Claude Code prompts (Ctrl+G), fill in the /compact prompt used after writing specs, then save and quit.
+" Replaces line 1, since a slash command must be at the very start of the prompt.
+
+augroup ClaudePromptMappings
+  autocmd!
+  autocmd BufRead,BufNewFile claude-prompt-*.md nnoremap <buffer> \cs :call setline(1, '/compact Focus on the spec file(s) just written. We will review them after the /compact run.')<CR>:wq<CR>
+augroup END
+" ----------------------------------------------------------------------------
