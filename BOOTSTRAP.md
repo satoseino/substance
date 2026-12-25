@@ -106,7 +106,8 @@ curl -fsSL https://claude.ai/install.sh | bash
 ```
 
 Then
-- install at least one LTS Nodejs version via `fnm`;
+- install an LTS Node.js version and make it the default: `fnm install 22 && fnm default 22`
+  (see [Node.js](#nodejs));
 - login to GitHub via `gh auth login`;
 - update AWS CLI v2 via `aws update` when needed.
 
@@ -148,3 +149,20 @@ The following are not for first-time setup operations, but for future reference 
   but NOT install the hook. There is currently no Rex setting for this particular behavior,
   so we use the `check-no-rex-hook` local pre-commit hook to prevent it.
 
+### Node.js
+
+`fnm` only installs Node.js versions and sets the default one. Its shell integration (`fnm env`) is deliberately not
+used, so `fnm use` and switching on `cd` don't work. Every shell gets the default version through a fixed `PATH` entry,
+`~/.local/share/fnm/aliases/default/bin`.
+
+```bash
+fnm install 24      # Install a version.
+fnm default 24      # Make it the default in every shell, including open ones.
+fnm uninstall 22    # Remove a version that is no longer the default.
+```
+
+Set a new default before uninstalling the current one. Otherwise, `node` falls back to another copy on `PATH`
+(e.g. Homebrew's), or is not found.
+
+To run one command with a project's pinned version (`.nvmrc` or `.node-version`), use `fnm exec -- <command>`. Without
+such a file, use `fnm exec --using=24 -- <command>`.

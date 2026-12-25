@@ -63,7 +63,7 @@ fresh_install() { #@test
   assert_success
 
   local name
-  for name in .bash_logout .bash_profile .bashrc .gitconfig .gvimrc .inputrc .vimrc; do
+  for name in .bash_profile .bashrc .gitconfig .gvimrc .inputrc .vimrc; do
     assert_links_to "$HOME/$name" "$SUBSTANCE_DIR/dotfiles/$name"
   done
 
@@ -92,6 +92,8 @@ fresh_install() { #@test
   assert [ -e "$HOME/.hushlogin" ]
   assert [ ! -e "$HOME/.tmux.conf" ]
   assert [ ! -L "$HOME/.tmux.conf" ]
+  assert [ ! -e "$HOME/.bash_logout" ]
+  assert [ ! -L "$HOME/.bash_logout" ]
 }
 
 fedora_adds_tmux() { #@test

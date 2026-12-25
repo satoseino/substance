@@ -56,7 +56,8 @@ curl -fsSL https://claude.ai/install.sh | bash
 ```
 
 Then
-- install at least one LTS Nodejs version via `fnm`;
+- install an LTS Node.js version and make it the default: `fnm install 22 && fnm default 22`
+  (see [Node.js](./BOOTSTRAP.md#nodejs));
 - login to GitHub via `gh auth login`, then move the `[credential ...]` sections it appends to `~/.gitconfig` into
   `~/.gitconfig.override` (untracked; `~/.gitconfig` is a symlink into this repo, so don't commit them);
 - update AWS CLI v2 via `aws update` when needed.

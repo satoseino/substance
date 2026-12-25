@@ -65,7 +65,7 @@ negative array indices, and empty-array expansion under `set -u`. Verify on macO
 
 ## Shell init architecture
 
-`dotfiles/.bashrc` is the entry point. It sets `$SEI_SUBSTANCE_DIR` first, then sources `lib/it-shell.sh` and immediately calls `sei::bash_init` (which sets up PATH, fnm, completion, and man pager). It then sources the remaining interactive lib files and, as its very last line, calls `sei::bash_post_init`, which resolves the current environment prefix (via `hostname`) and sources the matching `profile/<prefix>.bashrc`. That call must stay last, so the profile runs after, and may override, everything `dotfiles/.bashrc` loads.
+`dotfiles/.bashrc` is the entry point. It sets `$SEI_SUBSTANCE_DIR` first, then sources `lib/it-shell.sh` and immediately calls `sei::bash_init` (which sets up PATH, completion, and man pager). It then sources the remaining interactive lib files and, as its very last line, calls `sei::bash_post_init`, which resolves the current environment prefix (via `hostname`) and sources the matching `profile/<prefix>.bashrc`. That call must stay last, so the profile runs after, and may override, everything `dotfiles/.bashrc` loads.
 
 `$SEI_SUBSTANCE_DIR` is the canonical env var pointing to the repo root; use it instead of hard-coding the path anywhere.
 
@@ -111,11 +111,6 @@ All exported env vars use the `SEI_` prefix (e.g. `SEI_SUBSTANCE_DIR`, `SEI_SHEL
 - May not access env vars set by other lib functions _at source time_. `$SEI_SUBSTANCE_DIR` is the one exception — it is a bootstrap var set by `dotfiles/.bashrc` before any lib is sourced.
 - For platform, host, and user detection, call `$(uname -s)`, `$(hostname)`, `$(whoami)` inline. Do not introduce cached `SEI_*` vars for these. (`SEI_SHELL_INIT` is a session-state flag, not a cache — do not confuse the two.)
 - Non-`utils.sh` lib files are for interactive shell use only and may be sourced only by `dotfiles/.bashrc` or `profile/` files — never by scripts.
-- Bash keeps one `EXIT` trap per shell. In the interactive shell it is `_sei_it_shell::on_exit` (in `lib/it-shell.sh`),
-  which `sei::bash_init` registers and which removes that shell's fnm multishell symlink. Never set another
-  `trap … EXIT` in code the interactive shell runs (`lib/`, `profile/`, `dotfiles/`): it silently replaces that one. To
-  add exit-time work, call it from `_sei_it_shell::on_exit`. `bin/` scripts run in their own process and may set their
-  own `EXIT` traps.
 
 ### profile/ files
 
@@ -243,7 +238,8 @@ Conventions:
     no `references/*.md` file contains `CLAUDE_SKILL_DIR`, `$ARGUMENTS` or `scripts/`, and that each skill's reference
     files and the links to them in its `SKILL.md` match.
   - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
-  - `it_shell_fnm.sh`: the fnm symlink cleanup in `lib/it-shell.sh`, with a fake `fnm`.
+  - `it_shell_path.sh`: the fixed `PATH` entry for Node.js in `lib/it-shell.sh`, and that `sei::bash_init` does not
+    activate `fnm`.
   - `wdocs.sh`: `wdocs new`, `wdocs server` and `wdocs open`, with fake `fzf`, `toolkit-serve-md`, `lsof`, `rex` and
     browser commands. Close fd 3 (`3>&-`) for any command that starts a fake server, or bats waits for the server to exit.
   - `rex_tree.sh`: `bin/rex-tree`, with a fake `rex` that serves JSON files.
