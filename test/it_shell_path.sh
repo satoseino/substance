@@ -58,8 +58,11 @@ bash_init_does_not_activate_fnm() { #@test
 
   # The fake fnm is a function, not an executable on PATH: set_path prepends
   # Homebrew's directory, so the real fnm would run instead of the executable.
-  # The two overridden steps need tools that CI may not have.
+  # The two overridden steps need tools that CI may not have. Without
+  # expand_aliases, which is off in a non-interactive shell, `type -t` ignores
+  # aliases and the cd check could never fail.
   run_shell "
+    shopt -s expand_aliases
     fnm() { echo \"\$*\" >>'$calls'; }
     _sei_it_shell::enable_completion() { :; }
     _sei_it_shell::shell_integration() { :; }
