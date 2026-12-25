@@ -126,4 +126,8 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   user-query() {
     dscl . -read "$HOME" UniqueID PrimaryGroupID NFSHomeDirectory UserShell
   }
+
+  sei-battery-info() {
+    pmset -g batt
+  }
 fi
