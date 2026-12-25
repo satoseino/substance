@@ -122,7 +122,6 @@ main() {
   sei::get_env_prefix "prefix"
 
   local -a linked=(
-    .bash_logout
     .bash_profile
     .bashrc
     .gitconfig

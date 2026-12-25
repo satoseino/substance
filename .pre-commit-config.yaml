@@ -16,7 +16,7 @@ repos:
             completions/[^/]+|
             lib/[^/]+\.sh|
             profile/[^/]+\.bashrc|
-            dotfiles/\.bash(rc|_profile|_logout)|
+            dotfiles/\.bash(rc|_profile)|
             claude-plugin/skills/[^/]+/scripts/.+|
             test/[^/]+\.(sh|bash)|
             test/test_helper/[^/]+\.bash|
