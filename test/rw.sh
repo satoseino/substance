@@ -256,6 +256,17 @@ bootstrap_twice_creates_no_stray_link() { #@test
   assert_equal "$(ls -A "$WS/registry-working-docs")" ''
 }
 
+bootstrap_fails_when_linking_fails() { #@test
+  make_repo jarvis-registry-cli
+  add_worktree jarvis-registry-cli cli-foo-reviews
+  printf '#!/usr/bin/env bash\nexit 1\n' >"$FAKE_BIN/ln"
+  chmod +x "$FAKE_BIN/ln"
+
+  run rw_in cli-foo-reviews bootstrap
+
+  assert_failure 1
+}
+
 renew_msp_cleans_and_rebases() { #@test
   make_repo msp-support-agent
   add_worktree msp-support-agent msp-foo-reviews

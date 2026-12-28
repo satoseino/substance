@@ -161,7 +161,7 @@ _sei_rw::bootstrap() {
   local repo
   repo="$(_sei_rw::detect_project)" || return 1
 
-  _sei_rw::link ../registry-working-docs/ .working-docs
+  _sei_rw::link ../registry-working-docs/ .working-docs || return 1
 
   if [[ $repo != jarvis-registry ]]; then
     return
