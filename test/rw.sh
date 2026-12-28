@@ -429,6 +429,18 @@ sync_skips_venv_for_cli() { #@test
   assert_not_called uv
 }
 
+sync_returns_failed_pull_for_cli() { #@test
+  run_sync jarvis-registry-cli cli-foo-reviews feature
+  assert_success
+
+  # The upstream branch is gone, so `git pull` has nothing to merge.
+  git -C "$ORIGINS/jarvis-registry-cli.git" branch -q -D feature
+  run rw_in cli-foo-reviews sync
+
+  assert_failure 1
+  assert_output --partial 'no such ref was fetched'
+}
+
 sync_rejects_missing_remote_branch() { #@test
   run_sync msp-support-agent msp-foo-reviews no-such-branch
 
