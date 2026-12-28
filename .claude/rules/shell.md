@@ -68,7 +68,7 @@ All exported env vars use the `SEI_` prefix (e.g. `SEI_SUBSTANCE_DIR`, `SEI_SHEL
 
 ## Help text
 
-The help text of every `bin/` script (`-h`) and every public function in a `lib/` module **must** use a quoted heredoc
+Where a `bin/` script (`-h`) or a public function in a `lib/` module has help text, it **must** use a quoted heredoc
 (`cat <<'EOF'`), never an unquoted one (`cat <<EOF`). The `acmd` preview finds the help range with
 `_sei_acmd::find_eof_range` (`lib/acmd.sh`), which searches for the literal `<<'EOF'`. An unquoted heredoc is not
 detected, and the preview falls back to a 5-line stub.
