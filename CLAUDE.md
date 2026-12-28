@@ -243,6 +243,8 @@ Conventions:
   - `wdocs.sh`: `wdocs new`, `wdocs server` and `wdocs open`, with fake `fzf`, `toolkit-serve-md`, `lsof`, `rex` and
     browser commands. Close fd 3 (`3>&-`) for any command that starts a fake server, or bats waits for the server to exit.
   - `rex_tree.sh`: `bin/rex-tree`, with a fake `rex` that serves JSON files.
+  - `rw.sh`: the `rw` function in `lib/rw.sh`, in a temporary workspace cloned from local bare repos, with fake `fzf`, `uv`,
+    `playwright-cli` and `gh` commands.
   - `nvim_rex.sh`: the Rex clipboard forwarding in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from
     `test/nvim/rex_cases.lua` (one `#@test` per case). Skips without Neovim 0.12+, or fails instead when
     `SEI_REQUIRE_NVIM=1`. CI installs Neovim and sets `SEI_REQUIRE_NVIM=1` in `bats-test` only.
