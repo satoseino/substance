@@ -1,5 +1,5 @@
 BATS := ./test/bats/bin/bats
-# One or more test files, or test/ for the whole suite. Never pass -r (see CLAUDE.md#testing).
+# One or more test files, or test/ for the whole suite. Never pass -r (see .claude/rules/testing.md).
 TESTS ?= test/
 # Print only failures, skips and a count, unless VERBOSE is set.
 FORMAT := $(if $(VERBOSE),,-F "$(CURDIR)/test/test_helper/format-quiet")

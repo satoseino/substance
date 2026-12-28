@@ -48,4 +48,4 @@ serially otherwise.
 It prints only failures, skips and a final count; `make test VERBOSE=1` lists every test.
 
 CI runs the suite (serially) and `shellcheck`/`shfmt` on every push and PR to `main`.
-See [CLAUDE.md](./CLAUDE.md#testing) for test conventions.
+See [.claude/rules/testing.md](./.claude/rules/testing.md) for test conventions.
