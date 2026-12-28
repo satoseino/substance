@@ -218,7 +218,8 @@ git submodule update --init --recursive
 ```
 
 Run the suite from the repo root with `make test`. It runs bats with `-j` when GNU `parallel` is on `PATH`, and
-serially otherwise. `make test TESTS=test/<file>.sh` runs one file.
+serially otherwise. `make test TESTS=test/<file>.sh` runs one file. It prints only failures, skips and a final count;
+`make test VERBOSE=1` lists every test.
 
 `-j` also runs the tests within each file in parallel. That is safe because every test keeps its state in its own
 `$BATS_TEST_TMPDIR` (repos, fake `gh`, `TMPDIR`, and `HOME` where a test needs one). New tests must keep it that way:
@@ -249,8 +250,9 @@ New or changed skill scripts, and changes to `set-up.sh` or to any other code th
 come with tests in `test/`.
 
 Agents may run the suite without asking — it is local-only (`gh` is stubbed, no network) — and should do so after
-changing any code that has tests, or a test, reporting failures verbatim. Use `make test`. If `test/bats/` is empty,
-run `git submodule update --init --recursive` first.
+changing any code that has tests, or a test, reporting failures verbatim. Use `make test`. Do not pipe it through `tail`,
+`grep` or similar: the output is already short, and a pipe hides the exit code. If `test/bats/` is empty, run
+`git submodule update --init --recursive` first.
 
 ### Interactive checks
 

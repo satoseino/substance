@@ -45,6 +45,7 @@ make test
 
 `make test` runs the tests in parallel when GNU `parallel` is on `PATH` (see [BOOTSTRAP.md](./BOOTSTRAP.md)), and
 serially otherwise.
+It prints only failures, skips and a final count; `make test VERBOSE=1` lists every test.
 
 CI runs the suite (serially) and `shellcheck`/`shfmt` on every push and PR to `main`.
 See [CLAUDE.md](./CLAUDE.md#testing) for test conventions.
