@@ -21,6 +21,7 @@ repos:
             test/[^/]+\.(sh|bash)|
             test/test_helper/[^/]+\.bash|
             test/test_helper/fake-gh|
+            test/test_helper/format-quiet|
             set-up\.sh
           )$
 

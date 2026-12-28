@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# bats formatter used by `make test`: reads bats' output on stdin and prints only
+# failures, skips and a final count. Every line it does not recognize is printed,
+# and the exit code for failed tests is left to bats. Bats' arguments are ignored.
+# Must stay Bash 3.2-compatible (see test/format_quiet.sh).
+
+set -eu -o pipefail
+
+# As bats' own formatters do, so that Ctrl-C still prints what bats reports.
+trap '' INT
+
+# LC_ALL=C: non-UTF-8 bytes in a failing test's output must not upset awk.
+# No result line at all means bats never ran a test (e.g. a syntax error), where
+# a `0 passed, 0 failed` count would mislead.
+LC_ALL=C awk '
+  /^1\.\.[0-9]+$/ || /^(begin|suite) / { next }
+  /^ok / {
+    n++
+    if (/ # skip/) { skipped++; print } else { passed++ }
+    next
+  }
+  /^not ok / { n++; failed++ }
+  { print }
+  END {
+    if (!n) { print "No test results"; exit 1 }
+    printf "%d passed, %d failed, %d skipped\n", passed, failed, skipped
+  }
+'
