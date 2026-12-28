@@ -230,22 +230,8 @@ Conventions:
   files inside the bats submodule. Helper files use the `.bash` extension so they are never collected as tests.
 - A skill script's tests go in `<skill-prefix>_<script>.sh` (e.g. `pr_review_verify_sha.sh`) and build script paths from
   `$SKILLS_DIR` (set by `test/setup_suite.bash`), e.g. `"$SKILLS_DIR/pr-review/scripts/verify-sha"`.
-- Every other test file is named after what it tests and builds any repo paths from `$SUBSTANCE_DIR`:
-  - `set_up.sh`: `set-up.sh`. It pins the prefix with a fake `hostname` and must keep `pre-commit` off `PATH` via
-    `use_path_without_gh`, so it never touches `.git/hooks`.
-  - `plugin_manifest.sh`: the marketplace and plugin manifests (with `jq`), that each skill's frontmatter `name`
-    matches its folder, that each declared skill argument appears as `$name` only in its "Values received" list, that
-    no `references/*.md` file contains `CLAUDE_SKILL_DIR`, `$ARGUMENTS` or `scripts/`, and that each skill's reference
-    files and the links to them in its `SKILL.md` match.
-  - `harness.sh`: the test helpers themselves (e.g. the fake `gh`).
-  - `it_shell_path.sh`: the fixed `PATH` entry for Node.js in `lib/it-shell.sh`, and that `sei::bash_init` does not
-    activate `fnm`.
-  - `wdocs.sh`: `wdocs new`, `wdocs server` and `wdocs open`, with fake `fzf`, `toolkit-serve-md`, `lsof`, `rex` and
-    browser commands. Close fd 3 (`3>&-`) for any command that starts a fake server, or bats waits for the server to exit.
-  - `rex_tree.sh`: `bin/rex-tree`, with a fake `rex` that serves JSON files.
-  - `nvim_rex.sh`: the Rex clipboard forwarding in `nvim/lua/configs/rex.lua`, run as headless `nvim --clean -l` cases from
-    `test/nvim/rex_cases.lua` (one `#@test` per case). Skips without Neovim 0.12+, or fails instead when
-    `SEI_REQUIRE_NVIM=1`. CI installs Neovim and sets `SEI_REQUIRE_NVIM=1` in `bats-test` only.
+- Every other test file is named after what it tests and builds any repo paths from `$SUBSTANCE_DIR`. Document
+  file-specific setup and pitfalls in comments in that file, not here.
 - Mark each test with the inline marker: `name() { #@test`.
 - Every test file runs `load "test_helper/common"`, and its `setup()` calls `common_setup` first (points `TMPDIR` at the
   per-test temp dir).
@@ -265,3 +251,11 @@ come with tests in `test/`.
 Agents may run the suite without asking — it is local-only (`gh` is stubbed, no network) — and should do so after
 changing any code that has tests, or a test, reporting failures verbatim. Use `make test`. If `test/bats/` is empty,
 run `git submodule update --init --recursive` first.
+
+### Interactive checks
+
+The bats suite fakes `fzf` and other interactive tools. When a change affects real terminal behavior (key bindings, `fzf`
+pickers, prompts, completion), also check it in a real terminal with the `rex` skill, not a hand-written pseudo-terminal
+script. Use an unfocused tab and a throwaway folder, and close the tab afterwards. `rex send` passes raw bytes through,
+so it can also send mouse clicks as escape sequences. Never use Rex in the bats suite: CI does not have it. If Rex is
+unavailable, list the checks for the user to run.

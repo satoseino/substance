@@ -6,6 +6,15 @@ _sei_module_set_rw=1
 
 source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/utils.sh"
 
+# The projects that rw manages, by repo name, which is also the folder name of
+# the main checkout in the workspace. Both project pickers list them in this order.
+_sei_rw_projects=(
+  jarvis-registry
+  msp-support-agent
+  jarvis-registry-cli
+)
+
+# Prints the repo name of the current checkout, one of _sei_rw_projects.
 _sei_rw::detect_project() {
   local remote_url
   if ! remote_url="$(git remote get-url origin 2>/dev/null)"; then
@@ -14,40 +23,57 @@ _sei_rw::detect_project() {
     return 1
   fi
 
-  case "$(basename "$remote_url" .git)" in
+  local repo project
+  repo="$(basename "$remote_url" .git)"
+
+  for project in "${_sei_rw_projects[@]}"; do
+    if [[ $repo == "$project" ]]; then
+      printf '%s\n' "$repo"
+
+      return 0
+    fi
+  done
+
+  sei::log_error "Unrecognized remote repository: $repo"
+
+  return 1
+}
+
+# By default, fzf accepts the highlighted item when nothing is ticked, so an
+# immediate Enter would run on the first project. Require a tick instead.
+_sei_rw::select_projects() {
+  # shellcheck disable=SC2016 # fzf sets and expands FZF_SELECT_COUNT
+  printf '%s\n' "${_sei_rw_projects[@]}" |
+    fzf -m --height=50% --layout=reverse \
+      --bind 'enter,double-click:transform:[ "$FZF_SELECT_COUNT" -gt 0 ] && echo accept || echo abort'
+}
+
+_sei_rw::select_project() {
+  printf '%s\n' "${_sei_rw_projects[@]}" |
+    fzf --height=50% --layout=reverse
+}
+
+# Whether folder NAME is a valid review worktree name for REPO. `rw new` accepts
+# and `rw renew` finds exactly these names. The cli- and msp- prefixes are
+# reserved, so that no name belongs to two projects.
+_sei_rw::is_worktree_name() {
+  local repo=$1 name=$2
+
+  case "$repo" in
   jarvis-registry)
-    printf 'registry\n'
+    [[ $name =~ ^[a-z0-9-]+-reviews(-[0-9]+)?$ && $name != cli-* && $name != msp-* ]]
+    ;;
+  msp-support-agent)
+    [[ $name =~ ^msp-[a-z0-9-]+-reviews(-[0-9]+)?$ ]]
     ;;
   jarvis-registry-cli)
-    printf 'cli\n'
+    [[ $name =~ ^cli-[a-z0-9-]+-reviews$ ]]
     ;;
   *)
-    sei::log_error "Unrecognized remote repository: $(basename "$remote_url" .git)"
-
     return 1
     ;;
   esac
 }
-
-_sei_rw::select_projects() {
-  local -a selected
-  mapfile -t selected < <(
-    printf '%s\n' "jarvis-registry" "jarvis-registry-cli" |
-      fzf -m --height=50% --layout=reverse --bind 'load:select-all'
-  )
-
-  printf '%s\n' "${selected[@]}"
-}
-
-_sei_rw::select_project() {
-  printf '%s\n' "jarvis-registry" "jarvis-registry-cli" |
-    fzf --height=50% --layout=reverse
-}
-
-# Worktree folder names that `rw renew` scans for, per repo:
-# registry `*-reviews*` minus `cli-*`, cli `cli-*-reviews`.
-_sei_rw_new_name_regex_registry='^[a-z0-9-]+-reviews(-[0-9]+)?$'
-_sei_rw_new_name_regex_cli='^cli-[a-z0-9-]+-reviews$'
 
 _sei_rw::new() {
   local repo
@@ -65,14 +91,15 @@ _sei_rw::new() {
     return 1
   fi
 
-  local regex hint
+  local hint
   case "$repo" in
   jarvis-registry)
-    regex=$_sei_rw_new_name_regex_registry
-    hint="<name>-reviews or <name>-reviews-<N>, not starting with cli-"
+    hint="<name>-reviews or <name>-reviews-<N>, not starting with cli- or msp-"
+    ;;
+  msp-support-agent)
+    hint="msp-<name>-reviews or msp-<name>-reviews-<N>"
     ;;
   jarvis-registry-cli)
-    regex=$_sei_rw_new_name_regex_cli
     hint="cli-<name>-reviews"
     ;;
   esac
@@ -87,10 +114,8 @@ _sei_rw::new() {
       return 0
     fi
 
-    if ! [[ $name =~ $regex ]]; then
+    if ! _sei_rw::is_worktree_name "$repo" "$name"; then
       sei::log_error "'$name' does not match $hint"
-    elif [[ $repo == jarvis-registry && $name == cli-* ]]; then
-      sei::log_error "jarvis-registry worktree names must not start with cli-"
     elif [[ -e $name ]]; then
       sei::log_error "'$name' already exists in this folder"
     elif git -C "$repo" rev-parse --verify --quiet "refs/heads/parking/$name" >/dev/null; then
@@ -117,12 +142,34 @@ _sei_rw::print_header() {
   fi
 }
 
-_sei_rw::bootstrap_registry() {
-  ln -s ../registry-working-docs/ .working-docs
+# Symlink NAME in the current folder to TARGET, unless NAME exists, even as a
+# dangling symlink. Plain `ln -s` would follow an existing link to a folder and
+# create a stray link inside that folder.
+_sei_rw::link() {
+  local target=$1 name=$2
 
-  local files=(.env .env.no-db .env.mongodb docker-compose.sei.yml docker-compose.no-db.yml)
-  for file in "${files[@]}"; do
-    ln -s ../"${file}" "$file"
+  if [[ -e $name || -L $name ]]; then
+    sei::log_info "$name already exists. Skip linking"
+
+    return 0
+  fi
+
+  ln -s "$target" "$name"
+}
+
+_sei_rw::bootstrap() {
+  local repo
+  repo="$(_sei_rw::detect_project)" || return 1
+
+  _sei_rw::link ../registry-working-docs/ .working-docs || return 1
+
+  if [[ $repo != jarvis-registry ]]; then
+    return
+  fi
+
+  local file
+  for file in .env .env.no-db .env.mongodb docker-compose.sei.yml docker-compose.no-db.yml; do
+    _sei_rw::link "../$file" "$file"
   done
 
   if ! playwright-cli install --skills; then
@@ -130,33 +177,37 @@ _sei_rw::bootstrap_registry() {
   fi
 }
 
-_sei_rw::bootstrap_cli() {
-  ln -s ../registry-working-docs/ .working-docs
+# Remove REPO's build artifacts from the checkout in folder DIR. Runs in a
+# subshell and only after a successful cd, so `rm` never runs in the workspace.
+_sei_rw::cleanup_artifacts() {
+  local repo=$1 dir=$2
+
+  (
+    cd "$dir" || exit 1
+
+    case "$repo" in
+    jarvis-registry)
+      uv run poe -q cleanup-artifacts
+      ;;
+    msp-support-agent)
+      # This repo has no cleanup-artifacts poe task.
+      rm -rf build build-artifacts .coverage
+      ;;
+    esac
+  )
 }
 
-_sei_rw::bootstrap() {
-  local project
-  project="$(_sei_rw::detect_project)" || return 1
+_sei_rw::renew_project() {
+  local repo=$1
 
-  case "$project" in
-  registry)
-    _sei_rw::bootstrap_registry
-    ;;
-  cli)
-    _sei_rw::bootstrap_cli
-    ;;
-  esac
-}
-
-_sei_rw::renew_registry() {
   if ! (
-    if ! cd "jarvis-registry"; then
-      sei::log_error "Failed to cd into jarvis-registry. You are probably not in the correct directory"
+    if ! cd "$repo"; then
+      sei::log_error "Failed to cd into $repo. You are probably not in the correct directory"
 
       exit 1
     fi
 
-    uv run poe -q cleanup-artifacts
+    _sei_rw::cleanup_artifacts "$repo" .
 
     git pull
 
@@ -177,21 +228,23 @@ _sei_rw::renew_registry() {
     return 1
   fi
 
-  local -a worktrees
+  local -a folders worktrees=()
+  mapfile -t folders < <(find . -maxdepth 1 -mindepth 1 -type d)
 
-  mapfile -t worktrees < <(find . -maxdepth 1 -mindepth 1 -type d -name "*-reviews*" ! -name "cli-*")
+  local folder
+  for folder in "${folders[@]#./}"; do
+    if _sei_rw::is_worktree_name "$repo" "$folder"; then
+      worktrees+=("$folder")
+    fi
+  done
 
   if ((${#worktrees[@]} == 0)); then
     sei::log_info "No worktree directories found"
-
-    return 0
   fi
-
-  worktrees=("${worktrees[@]#./}")
 
   local target
   for target in "${worktrees[@]}"; do
-    if [[ "parking/$(basename "$target")" != "$(git -C "$target" branch --show-current)" ]]; then
+    if [[ "parking/$target" != "$(git -C "$target" branch --show-current)" ]]; then
       continue
     fi
 
@@ -201,13 +254,25 @@ _sei_rw::renew_registry() {
       sei::log_error "Failed to rebase parking branch of worktree ${target} onto main"
     fi
 
-    if ! (cd "$target" && uv run poe -q cleanup-artifacts); then
+    if ! _sei_rw::cleanup_artifacts "$repo" "$target"; then
       sei::log_error "Failed to clean up build artifacts in worktree ${target}"
     fi
   done
 
   printf "\n"
 
+  local -a candidates
+  mapfile -t candidates < <(
+    git -C "$repo" branch |
+      awk '/^  / && !/  parking\// && !/^  main$/ { sub(/^  /, ""); print }'
+  )
+
+  if ((${#candidates[@]} == 0)); then
+    sei::log_info "No branches to delete"
+
+    return 0
+  fi
+
   local reply
   read -r -p "Delete merged branches? [Y/n] " reply
 
@@ -215,8 +280,7 @@ _sei_rw::renew_registry() {
 
   local -a to_delete
   mapfile -t to_delete < <(
-    git -C "jarvis-registry" branch |
-      awk '/^  / && !/  parking\// && !/^  main$/ { sub(/^  /, ""); print }' |
+    printf '%s\n' "${candidates[@]}" |
       fzf -m --height=50% --layout=reverse --bind 'load:select-all'
   )
 
@@ -226,82 +290,7 @@ _sei_rw::renew_registry() {
     return 0
   fi
 
-  git -C "jarvis-registry" branch -D "${to_delete[@]}"
-}
-
-_sei_rw::renew_cli() {
-  if ! (
-    if ! cd "jarvis-registry-cli"; then
-      sei::log_error "Failed to cd into jarvis-registry-cli. You are probably not in the correct directory"
-
-      exit 1
-    fi
-
-    git pull
-
-    printf "\n"
-
-    sei::log_info "Current git worktree status:"
-
-    git branch
-
-    printf "\n"
-
-    read -r -p "Rebase parking branches? [Y/n] " reply
-
-    [[ "${reply:-Y}" =~ ^[Yy]$ ]] || exit 1
-  ); then
-    sei::log_error "Do nothing. Exit"
-
-    return 1
-  fi
-
-  local -a worktrees
-
-  mapfile -t worktrees < <(find . -maxdepth 1 -mindepth 1 -type d -name "cli-*-reviews")
-
-  if ((${#worktrees[@]} == 0)); then
-    sei::log_info "No worktree directories found"
-
-    return 0
-  fi
-
-  worktrees=("${worktrees[@]#./}")
-
-  local target
-  for target in "${worktrees[@]}"; do
-    if [[ "parking/$(basename "$target")" != "$(git -C "$target" branch --show-current)" ]]; then
-      continue
-    fi
-
-    if ! git -C "$target" rebase main; then
-      git -C "$target" rebase --abort
-
-      sei::log_error "Failed to rebase parking branch of worktree ${target} onto main"
-    fi
-  done
-
-  printf "\n"
-
-  local reply
-  read -r -p "Delete merged branches? [Y/n] " reply
-
-  [[ "${reply:-Y}" =~ ^[Yy]$ ]] || return 1
-
-  local -a to_delete
-  mapfile -t to_delete < <(
-    git -C "jarvis-registry-cli" branch |
-      awk '/^  / && !/  parking\// && !/^  main$/ { sub(/^  /, ""); print }' |
-      fzf -m --height=50% --layout=reverse --bind 'load:select-all'
-  )
-
-  if ((${#to_delete[@]} == 0)); then
-    sei::log_info "No branches selected for deletion"
-
-    return 0
-  fi
-
-  git -C "jarvis-registry-cli" branch -D "${to_delete[@]}"
+  git -C "$repo" branch -D "${to_delete[@]}"
 }
 
 _sei_rw::renew() {
@@ -320,95 +309,54 @@ _sei_rw::renew() {
       _sei_rw::print_header "$project"
     fi
 
-    case "$project" in
-    jarvis-registry)
-      _sei_rw::renew_registry
-      ;;
-    jarvis-registry-cli)
-      _sei_rw::renew_cli
-      ;;
-    esac
+    _sei_rw::renew_project "$project"
   done
 }
 
-_sei_rw::sync_registry() {
-  if (($# > 0)); then
-    if ! git ls-remote --exit-code --heads origin "$1" >/dev/null; then
-      sei::log_error "The remote branch '$1' does not exist."
-
-      return 1
-    fi
-
-    git fetch origin
-
-    git switch "$1"
-
-    git pull
-  elif [[ "$(git branch --show-current)" != "parking/$(basename "$(pwd)")" ]]; then
-    if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null; then
-      git pull
-    else
-      sei::log_info "The current branch does not track any remote one. Skip git pull."
-    fi
-  fi
-
-  uv sync
-
-  source .venv/bin/activate
-}
-
-_sei_rw::sync_cli() {
-  if (($# > 0)); then
-    if ! git ls-remote --exit-code --heads origin "$1" >/dev/null; then
-      sei::log_error "The remote branch '$1' does not exist."
-
-      return 1
-    fi
-
-    git fetch origin
-
-    git switch "$1"
-
-    git pull
-  elif [[ "$(git branch --show-current)" != "parking/$(basename "$(pwd)")" ]]; then
-    if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null; then
-      git pull
-    else
-      sei::log_info "The current branch does not track any remote one. Skip git pull."
-    fi
-  fi
-}
-
 _sei_rw::sync() {
-  local project
-  project="$(_sei_rw::detect_project)" || return 1
+  local repo
+  repo="$(_sei_rw::detect_project)" || return 1
 
-  case "$project" in
-  registry)
-    _sei_rw::sync_registry "$@"
+  local pull_status=0
+  if (($# > 0)); then
+    if ! git ls-remote --exit-code --heads origin "$1" >/dev/null; then
+      sei::log_error "The remote branch '$1' does not exist."
+
+      return 1
+    fi
+
+    git fetch origin
+
+    git switch "$1"
+
+    git pull || pull_status=$?
+  elif [[ "$(git branch --show-current)" != "parking/$(basename "$(pwd)")" ]]; then
+    if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null; then
+      git pull || pull_status=$?
+    else
+      sei::log_info "The current branch does not track any remote one. Skip git pull."
+    fi
+  fi
+
+  case "$repo" in
+  jarvis-registry | msp-support-agent)
+    uv sync
+
+    # Not in a subshell: the activation must reach the calling shell.
+    source .venv/bin/activate
     ;;
-  cli)
-    _sei_rw::sync_cli "$@"
+  *)
+    return "$pull_status"
     ;;
   esac
 }
 
-_sei_rw::branch_registry() {
+_sei_rw::branch_project() {
+  local repo=$1
+
   (
-    if ! cd "jarvis-registry"; then
-      sei::log_error "Failed to cd into jarvis-registry. You are probably not in the correct directory"
-
-      exit 1
-    fi
-
-    git branch
-  )
-}
-
-_sei_rw::branch_cli() {
-  (
-    if ! cd "jarvis-registry-cli"; then
-      sei::log_error "Failed to cd into jarvis-registry-cli. You are probably not in the correct directory"
+    if ! cd "$repo"; then
+      sei::log_error "Failed to cd into $repo. You are probably not in the correct directory"
 
       exit 1
     fi
@@ -433,49 +381,18 @@ _sei_rw::branch() {
       _sei_rw::print_header "$project"
     fi
 
-    case "$project" in
-    jarvis-registry)
-      _sei_rw::branch_registry
-      ;;
-    jarvis-registry-cli)
-      _sei_rw::branch_cli
-      ;;
-    esac
+    _sei_rw::branch_project "$project"
   done
 }
 
-_sei_rw::park_registry() {
+_sei_rw::park() {
+  local repo
+  repo="$(_sei_rw::detect_project)" || return 1
+
   local base
   base="$(basename "$(pwd)")"
 
-  if [[ "$base" == "jarvis-registry" ]]; then
-    if ! git checkout main; then
-      sei::log_error "Failed to check out the main branch"
-
-      return 1
-    fi
-
-    return 0
-  fi
-
-  if ! git rev-parse --verify "refs/heads/parking/$base" &>/dev/null; then
-    sei::log_error "No parking branch named 'parking/$base'"
-
-    return 1
-  fi
-
-  if ! git checkout "parking/$base"; then
-    sei::log_error "Failed to check out parking/$base branch"
-
-    return 1
-  fi
-}
-
-_sei_rw::park_cli() {
-  local base
-  base="$(basename "$(pwd)")"
-
-  if [[ "$base" == "jarvis-registry-cli" ]]; then
+  if [[ $base == "$repo" ]]; then
     if ! git checkout main; then
       sei::log_error "Failed to check out the main branch"
 
@@ -607,15 +524,23 @@ _sei_rw::pr() {
     return 1
   fi
 
-  if [[ "$(git rev-parse --git-dir)" == "$(git rev-parse --git-common-dir)" ]]; then
-    sei::log_error "Not in a linked git worktree. Run this from a dedicated review worktree, not the main checkout"
+  local slug
+  if ! slug="$(_sei_rw::origin_slug)"; then
+    sei::log_error "Failed to read the origin remote"
 
     return 1
   fi
 
-  local slug
-  if ! slug="$(_sei_rw::origin_slug)"; then
-    sei::log_error "Failed to read the origin remote"
+  # Before the linked-worktree check, whose advice to use a review worktree
+  # would be wrong for this repo.
+  if [[ ${slug##*/} == msp-support-agent ]]; then
+    sei::log_error "rw pr is not available for msp-support-agent, which gets no external PRs. Use 'rw sync <branch>' instead"
+
+    return 1
+  fi
+
+  if [[ "$(git rev-parse --git-dir)" == "$(git rev-parse --git-common-dir)" ]]; then
+    sei::log_error "Not in a linked git worktree. Run this from a dedicated review worktree, not the main checkout"
 
     return 1
   fi
@@ -690,20 +615,6 @@ _sei_rw::pr() {
   sei::log_info "Worktree is on $branch at $head_sha. No dependencies were installed and no PR code was run"
 }
 
-_sei_rw::park() {
-  local project
-  project="$(_sei_rw::detect_project)" || return 1
-
-  case "$project" in
-  registry)
-    _sei_rw::park_registry
-    ;;
-  cli)
-    _sei_rw::park_cli
-    ;;
-  esac
-}
-
 rw() {
   if (($# == 0)) || [[ $1 == "-h" ]]; then
     cat <<'EOF'
@@ -711,12 +622,12 @@ USAGE: rw [-h] [SUBCOMMAND]
 
 SUBCOMMANDS:
     new                     Interactively create a review worktree with its parking branch for the selected project (does not bootstrap it); must be in the workspace folder
-    bootstrap               Bootstrap a jarvis-registry or jarvis-registry-cli worktree (project auto-detected via git remote); must be in a worktree folder
+    bootstrap               Bootstrap a jarvis-registry, msp-support-agent or jarvis-registry-cli worktree (project auto-detected via git remote); must be in a worktree folder
     renew                   Pull the latest commits on main; rebase parking branches; delete merged branches, for the selected project(s); must be in the workspace folder
-    sync        [BRANCH]    Pull from the remote branch or switch and pull (project auto-detected via git remote; additionally runs uv sync and activates the virtual environment for jarvis-registry only); must be in a worktree folder
+    sync        [BRANCH]    Pull from the remote branch or switch and pull (project auto-detected via git remote; additionally runs uv sync and activates the virtual environment for jarvis-registry and msp-support-agent); must be in a worktree folder
     branch                  List all branches with worktree occupancy markings, for the selected project(s); must be in the workspace folder
     park                    Checkout the corresponding parking branch of the worktree (project auto-detected via git remote)
-    pr          PR_URL      Pre-check a PR's changed files, refresh origin/main, then fetch its head into branch pr/<N> of this worktree without installing or running anything; must be in the top-level folder of a linked worktree
+    pr          PR_URL      Pre-check a PR's changed files, refresh origin/main, then fetch its head into branch pr/<N> of this worktree without installing or running anything; must be in the top-level folder of a linked worktree; not available for msp-support-agent
 
 OPTIONS:
     -h            Show this help message
@@ -732,12 +643,17 @@ EOF
       cat <<'EOF'
 Usage: rw new [-h]
 
-Interactively create a review worktree: pick jarvis-registry or
-jarvis-registry-cli, then enter a folder name, which must be
-<name>-reviews or <name>-reviews-<N> (not starting with cli-) for
-jarvis-registry, or cli-<name>-reviews for jarvis-registry-cli. Creates
-../<name> with branch parking/<name> from local main. Does not run
-rw bootstrap. Must be used in the workspace folder. Takes no arguments.
+Interactively create a review worktree: pick a project, then enter a
+folder name, which must match the project's naming rule:
+
+    jarvis-registry         <name>-reviews or <name>-reviews-<N>, not starting
+                            with cli- or msp-
+    msp-support-agent       msp-<name>-reviews or msp-<name>-reviews-<N>
+    jarvis-registry-cli     cli-<name>-reviews
+
+Creates the folder as a worktree on branch parking/<folder> from local main.
+Does not run rw bootstrap. Must be used in the workspace folder. Takes no
+arguments.
 
 OPTIONS:
     -h          Show this help message
@@ -764,8 +680,9 @@ EOF
 Usage: rw sync [-h] [BRANCH]
 
 If BRANCH is given, git switch to this remote branch. Then perform git pull.
-Must be used in a git worktree folder. For jarvis-registry worktrees, this additionally runs
-uv sync and activates the virtual environment; jarvis-registry-cli worktrees skip this step.
+Must be used in a git worktree folder. For jarvis-registry and msp-support-agent
+worktrees, this additionally runs uv sync and activates the virtual environment;
+jarvis-registry-cli worktrees skip this step.
 
 ARGUMENTS:
     BRANCH      The remote branch to git switch to
@@ -802,6 +719,9 @@ switching to it, or hard-resetting pr/<N> if it is already checked out. Nothing
 is checked out unless the fetched commit is the one whose files were
 pre-checked. Never runs git pull, uv sync, or anything from the PR. Must be
 used in the top-level folder of a clean linked worktree.
+
+Not available for msp-support-agent, which gets no external PRs. Use
+rw sync <branch> there instead.
 
 ARGUMENTS:
     PR_URL      Full GitHub URL of the PR, e.g.
