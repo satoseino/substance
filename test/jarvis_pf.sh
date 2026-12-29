@@ -193,6 +193,52 @@ up_fails_when_forward_never_listens() { #@test
   assert_equal "$(running_forwards)" 0
 }
 
+# interrupt_up SIGNAL: run `up` with one stuck port, send SIGNAL to its process group as a terminal does for Ctrl-C, and
+# set $up_status to its exit code.
+interrupt_up() {
+  echo stuck >"$FAKES/behavior/50051"
+
+  # macOS mktemp ignores TMPDIR, so use a fake one to know where the logs are.
+  cat >"$FAKES/bin/mktemp" <<'EOF'
+#!/usr/bin/env bash
+mkdir "$FAKES/logs" && echo "$FAKES/logs"
+EOF
+  chmod +x "$FAKES/bin/mktemp"
+
+  # Bats runs tests with SIGINT ignored, and bash cannot trap a signal that was ignored when it started. So restore the
+  # default first, and give `up` its own process group, as an interactive shell does.
+  perl -e '$SIG{INT} = "DEFAULT"; setpgrp; exec @ARGV' "$JARVIS_PF" up >"$FAKES/output" 2>&1 3>&- &
+  local up_pid=$! i
+
+  for ((i = 0; i < 100; i++)); do
+    (($(running_forwards) < 4)) || break
+    sleep 0.05
+  done
+  assert_equal "$(running_forwards)" 4
+  assert [ -d "$FAKES/logs" ]
+
+  kill -s "$1" -- "-$up_pid"
+  up_status=0
+  wait "$up_pid" || up_status=$?
+}
+
+up_cleans_up_on_ctrl_c() { #@test
+  interrupt_up INT
+
+  assert_equal "$up_status" 130
+  assert_equal "$(running_forwards)" 0
+  assert [ ! -e "$FAKES/logs" ]
+  assert_equal "$(<"$FAKES/output")" "Stopped the port-forwarding started by this command."
+}
+
+up_cleans_up_on_term() { #@test
+  interrupt_up TERM
+
+  assert_equal "$up_status" 143
+  assert_equal "$(running_forwards)" 0
+  assert [ ! -e "$FAKES/logs" ]
+}
+
 ls_reports_each_state_and_fails() { #@test
   start_forward jarvis-demo mongodb-0 27018:27017
   start_forward jarvis-demo redis-0 27019:6379 stuck

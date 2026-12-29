@@ -129,6 +129,20 @@ _close_pf() {
   done
 }
 
+# Stop the forwards that `_up` started and remove its logs. Uses the `started` and `log_dir` locals of `_up`.
+_stop_started() {
+  # Clear the traps first, so a second Ctrl-C cannot run this again.
+  trap - INT TERM
+
+  local pid
+  for pid in "${started[@]}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+
+  rm -rf "$log_dir"
+  sei::log_error "Stopped the port-forwarding started by this command."
+}
+
 _up() {
   local namespace
   if ! namespace="$(_get_namespace "${1:-jarvis-demo}")"; then
@@ -139,13 +153,17 @@ _up() {
 
   _check_cluster || return 1
 
-  local log_dir
-  log_dir="$(mktemp -d)"
-
   local forward pod local_port remote_port pid is_up
   local -a pids
   # Local port -> PID and pod of each forward started below.
   local -A started=() started_pods=()
+
+  local log_dir
+  log_dir="$(mktemp -d)"
+
+  # Background processes of a script ignore Ctrl-C, so stop them explicitly.
+  trap '_stop_started; exit 130' INT
+  trap '_stop_started; exit 143' TERM
 
   for forward in "${FORWARDS[@]}"; do
     read -r pod local_port remote_port <<<"$forward"
@@ -209,16 +227,12 @@ _up() {
       fi
     done
 
-    for pid in "${started[@]}"; do
-      kill "$pid" 2>/dev/null || true
-    done
-
-    rm -rf "$log_dir"
-    sei::log_error "Stopped the port-forwarding started by this command."
+    _stop_started
 
     return 1
   fi
 
+  trap - INT TERM
   rm -rf "$log_dir"
 
   printf "\nAll port-forwarding for %s is up:\n" "$namespace"
