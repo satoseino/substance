@@ -26,6 +26,7 @@ source "$SEI_SUBSTANCE_DIR/lib/commands.sh"
 source "$SEI_SUBSTANCE_DIR/lib/cplan.sh"
 source "$SEI_SUBSTANCE_DIR/lib/acmd.sh"
 source "$SEI_SUBSTANCE_DIR/lib/rm-images.sh"
+source "$SEI_SUBSTANCE_DIR/lib/rw.sh"
 # ------------------------------------------------------------------------
 # Source the env-specific profile. This must stay the last line, so that the profile runs after,
 # and may override, everything above.
