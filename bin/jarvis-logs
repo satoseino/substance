@@ -1,12 +1,10 @@
-if [[ -n "${_sei_module_set_jarvis_logs+x}" ]]; then
-  return
-fi
+#!/usr/bin/env bash
 
-_sei_module_set_jarvis_logs=1
+set -eu -o pipefail
 
-source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/utils.sh"
+source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/../lib/utils.sh"
 
-jarvis-logs() {
+main() {
   if (($# > 0)) && [[ "$1" == "-h" ]]; then
     cat <<'EOF'
 USAGE: jarvis-logs [-h]
@@ -21,7 +19,7 @@ EOF
   fi
 
   local namespace
-  namespace="$(printf "%s\n" "jarvis-demo" "jarvis" | fzf --height=50% --layout=reverse)"
+  namespace="$(printf "%s\n" "jarvis-demo" "jarvis" | fzf --height=50% --layout=reverse || true)"
 
   if [[ -z "$namespace" ]]; then
     sei::log_info "No namespace selected. Exit"
@@ -43,7 +41,7 @@ EOF
   pods=("${pods[@]#"pod/"}")
 
   local pod
-  pod="$(printf "%s\n" "${pods[@]}" | fzf --height=50% --layout=reverse)"
+  pod="$(printf "%s\n" "${pods[@]}" | fzf --height=50% --layout=reverse || true)"
 
   if [[ -z "$pod" ]]; then
     sei::log_info "No pod selected. Exit"
@@ -80,4 +78,6 @@ EOF
   fi
 }
 
-_sei_commands_list+=("jarvis-logs")
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

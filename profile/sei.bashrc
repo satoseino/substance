@@ -18,9 +18,6 @@ alias gs='git status'
 # Functions.
 
 source "$SEI_SUBSTANCE_DIR/lib/ascd.sh"
-source "$SEI_SUBSTANCE_DIR/lib/jarvis-logs.sh"
-source "$SEI_SUBSTANCE_DIR/lib/jarvis-dc.sh"
-source "$SEI_SUBSTANCE_DIR/lib/jarvis-pf.sh"
 
 rsub() {
   rt substance-workspace || return 1

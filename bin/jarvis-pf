@@ -1,12 +1,10 @@
-if [[ -n "${_sei_module_set_jarvis_pf+x}" ]]; then
-  return
-fi
+#!/usr/bin/env bash
 
-_sei_module_set_jarvis_pf=1
+set -eu -o pipefail
 
-source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/utils.sh"
+source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/../lib/utils.sh"
 
-_sei_jarvis_pf::auth() {
+_auth() {
   if ! AWS_PROFILE=ascending-saas-admin aws sts get-caller-identity &>/dev/null; then
     if ! PATH="$HOME/.local/bin:/usr/local/bin:$PATH" aws sso login --sso-session sso-ascending; then
       sei::log_error "AWS SSO login failed"
@@ -16,7 +14,7 @@ _sei_jarvis_pf::auth() {
   fi
 }
 
-_sei_jarvis_pf::get_namespace() {
+_get_namespace() {
   if [[ "$1" != "jarvis-demo" ]] && [[ "$1" != "jarvis" ]]; then
     sei::log_error "Unknown namespace '$1'. Must be jarvis-demo or jarvis"
 
@@ -26,7 +24,7 @@ _sei_jarvis_pf::get_namespace() {
   echo "$1"
 }
 
-_sei_jarvis_pf::open_pf() {
+_open_pf() {
   local output
 
   if output="$(pgrep -lf "kubectl port-forward -n $1 pod/$2 $3:$4")"; then
@@ -42,7 +40,7 @@ _sei_jarvis_pf::open_pf() {
   disown
 }
 
-_sei_jarvis_pf::close_pf() {
+_close_pf() {
   local -a kprocs
   mapfile -t kprocs < <(pgrep -lf "kubectl port-forward -n $1 pod/")
 
@@ -70,21 +68,21 @@ _sei_jarvis_pf::close_pf() {
   done
 }
 
-_sei_jarvis_pf::up() {
+_up() {
   local namespace
-  if ! namespace="$(_sei_jarvis_pf::get_namespace "${1:-jarvis-demo}")"; then
+  if ! namespace="$(_get_namespace "${1:-jarvis-demo}")"; then
     return 1
   fi
 
-  _sei_jarvis_pf::auth || return 1
+  _auth || return 1
 
   local stderr_log
   stderr_log="$(mktemp)"
 
-  _sei_jarvis_pf::open_pf "$namespace" mongodb-0 27018 27017 "$stderr_log"
-  _sei_jarvis_pf::open_pf "$namespace" redis-0 27019 6379 "$stderr_log"
-  _sei_jarvis_pf::open_pf "$namespace" weaviate-0 27020 8080 "$stderr_log"
-  _sei_jarvis_pf::open_pf "$namespace" weaviate-0 50051 50051 "$stderr_log"
+  _open_pf "$namespace" mongodb-0 27018 27017 "$stderr_log"
+  _open_pf "$namespace" redis-0 27019 6379 "$stderr_log"
+  _open_pf "$namespace" weaviate-0 27020 8080 "$stderr_log"
+  _open_pf "$namespace" weaviate-0 50051 50051 "$stderr_log"
 
   # Give the backgrounded kubectl processes time to start before pgrep counts them
   # and before checking whether any of them wrote to stderr.
@@ -118,18 +116,18 @@ _sei_jarvis_pf::up() {
   fi
 }
 
-_sei_jarvis_pf::down() {
+_down() {
   local namespace
-  if ! namespace="$(_sei_jarvis_pf::get_namespace "${1:-jarvis-demo}")"; then
+  if ! namespace="$(_get_namespace "${1:-jarvis-demo}")"; then
     return 1
   fi
 
-  _sei_jarvis_pf::close_pf "$namespace"
+  _close_pf "$namespace"
 }
 
-_sei_jarvis_pf::ls() {
+_ls() {
   local namespace
-  if ! namespace="$(_sei_jarvis_pf::get_namespace "${1:-jarvis-demo}")"; then
+  if ! namespace="$(_get_namespace "${1:-jarvis-demo}")"; then
     return 1
   fi
 
@@ -150,7 +148,7 @@ _sei_jarvis_pf::ls() {
   done
 }
 
-jarvis-pf() {
+main() {
   if (($# == 0)) || [[ "$1" == "-h" ]]; then
     cat <<'EOF'
 USAGE: jarvis-pf [-h] [SUBCOMMAND]
@@ -187,7 +185,7 @@ EOF
       return 0
     fi
 
-    _sei_jarvis_pf::up "$@"
+    _up "$@"
     ;;
   down)
     shift 1
@@ -208,7 +206,7 @@ EOF
       return 0
     fi
 
-    _sei_jarvis_pf::down "$@"
+    _down "$@"
     ;;
   ls | list)
     shift 1
@@ -229,7 +227,7 @@ EOF
       return 0
     fi
 
-    _sei_jarvis_pf::ls "$@"
+    _ls "$@"
     ;;
   *)
     sei::log_error "Unknown subcommand $1"
@@ -239,35 +237,6 @@ EOF
   esac
 }
 
-_sei_jarvis_pf::complete() {
-  local -a opts
-  opts=("'-h  (Show help message)'" "'up  (Set up port-forwarding)'" "'down  (Tear down port-forwarding)'" "'ls  (List port-forwarding)'")
-
-  if ((COMP_CWORD == 1)) && [[ $2 == "" ]]; then
-    compgen -V COMPREPLY -W "${opts[*]}"
-
-    return 0
-  elif ((COMP_CWORD == 1)) && [[ $2 =~ ^-h?$ ]]; then
-    COMPREPLY=("-h")
-
-    return 0
-  elif ((COMP_CWORD == 1)); then
-    compgen -V COMPREPLY -W "up down ls" -- "$2"
-
-    if ((${#COMPREPLY[@]} == 0)); then
-      compgen -V COMPREPLY -W "up down list" -- "$2"
-    fi
-
-    return 0
-  elif ((COMP_CWORD == 2)) && [[ $2 =~ ^-h?$ ]]; then
-    COMPREPLY=("-h")
-
-    return 0
-  elif ((COMP_CWORD == 2)) && [[ $2 =~ ^j ]]; then
-    compgen -V COMPREPLY -W "jarvis-demo jarvis" -- "$2"
-
-    return 0
-  fi
-} && complete -o bashdefault -F _sei_jarvis_pf::complete jarvis-pf
-
-_sei_commands_list+=("jarvis-pf")
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
