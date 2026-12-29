@@ -1,0 +1,9 @@
+_sei_jarvis_logs::complete() {
+  if ((COMP_CWORD == 1)); then
+    compgen -V COMPREPLY -W "-h" -- "$2"
+
+    return 0
+  fi
+} && complete -o bashdefault -F _sei_jarvis_logs::complete jarvis-logs
+
+# vim: set ft=bash :

@@ -1,0 +1,46 @@
+_sei_jarvis_dc::complete() {
+  local -a opts
+  opts=("'-h  (Show help message)'" "'up  (docker compose up)'" "'down  (docker compose down)'" "'logs  (docker logs -f)'")
+
+  if ((COMP_CWORD == 1)) && [[ $2 == "" ]]; then
+    compgen -V COMPREPLY -W "${opts[*]}"
+
+    return 0
+  elif ((COMP_CWORD == 1)) && [[ $2 =~ ^-h?$ ]]; then
+    COMPREPLY=("-h")
+
+    return 0
+  elif ((COMP_CWORD == 1)); then
+    compgen -V COMPREPLY -W "up down logs" -- "$2"
+
+    return 0
+  elif ((COMP_CWORD >= 2)) && [[ ${COMP_WORDS[1]} == "up" ]]; then
+    local -a flags=("-n" "-s" "--local-db") remaining=()
+
+    if ((COMP_CWORD == 2)); then
+      flags+=("-h")
+    fi
+
+    # Drop flags already on the command line; -n and -s are mutually exclusive.
+    local flag word
+    for flag in "${flags[@]}"; do
+      for word in "${COMP_WORDS[@]:2:COMP_CWORD-2}"; do
+        if [[ $word == "$flag" ]] || [[ $flag == @(-n|-s) && $word == @(-n|-s) ]]; then
+          continue 2
+        fi
+      done
+
+      remaining+=("$flag")
+    done
+
+    compgen -V COMPREPLY -W "${remaining[*]}" -- "$2"
+
+    return 0
+  elif ((COMP_CWORD == 2)) && [[ $3 == @(down|logs) ]]; then
+    COMPREPLY=("-h")
+
+    return 0
+  fi
+} && complete -o bashdefault -F _sei_jarvis_dc::complete jarvis-dc
+
+# vim: set ft=bash :
