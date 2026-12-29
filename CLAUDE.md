@@ -49,9 +49,9 @@ All shell code targets **Bash 5.1+**, except `claude-plugin/skills/*/scripts/`, 
 | `.claude/rules/skills.md` | `claude-plugin/`, `.claude-plugin/` |
 | `.claude/rules/testing.md` | `test/`, `claude-plugin/skills/*/scripts/` |
 
-A rules file loads only when a matching file is opened. Before working in an area, including before creating a new file
-there, read its rules file if it has not loaded. This matters for a new `bin/` script or `lib/` module, for changes made
-with commands such as `sed -i`, and after `/compact`.
+A rules file loads only when a matching file is opened with the `Read` tool. Reading or changing files through Bash
+(`cat`, `sed`, `grep`) does not load it. Before reading or changing files in an area, including before creating a new
+file there and after `/compact`, check that its rules file is in context, and read it if not.
 
 Put guidance for one area in its rules file, not in `CLAUDE.md`.
 
