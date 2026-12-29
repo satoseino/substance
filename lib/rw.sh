@@ -168,7 +168,7 @@ _sei_rw::bootstrap() {
   fi
 
   local file
-  for file in .env .env.no-db .env.mongodb docker-compose.sei.yml docker-compose.no-db.yml; do
+  for file in .env .env.no-db docker-compose.sei.yml docker-compose.no-db.yml; do
     _sei_rw::link "../registry-docker-compose/$file" "$file"
   done
 
