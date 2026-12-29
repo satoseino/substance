@@ -169,7 +169,7 @@ _sei_rw::bootstrap() {
 
   local file
   for file in .env .env.no-db .env.mongodb docker-compose.sei.yml docker-compose.no-db.yml; do
-    _sei_rw::link "../$file" "$file"
+    _sei_rw::link "../registry-docker-compose/$file" "$file"
   done
 
   if ! playwright-cli install --skills; then

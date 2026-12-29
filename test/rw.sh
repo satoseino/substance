@@ -235,7 +235,7 @@ bootstrap_links_all_files_for_registry() { #@test
   assert_success
   local name
   for name in .env .env.no-db .env.mongodb docker-compose.sei.yml docker-compose.no-db.yml; do
-    assert_equal "$(readlink "$WS/foo-reviews/$name")" "../$name"
+    assert_equal "$(readlink "$WS/foo-reviews/$name")" "../registry-docker-compose/$name"
   done
   assert_equal "$(readlink "$WS/foo-reviews/.working-docs")" ../registry-working-docs/
   assert_equal "$(find "$WS/foo-reviews" -type l | wc -l | tr -d ' ')" 6
