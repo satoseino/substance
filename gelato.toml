@@ -46,4 +46,5 @@ exclude-signatures = [
     {signature = "829e383083879ba74b5bb743ab920fe7a818a12225713116fe2f165402bf3202", reason = "file path in wdocs.sh test is not credential"},
     {signature = "9888fabd42f1eed0a2c1ee2546c2a6d747f332d9df15e7e670f7f79cc3221fbe", reason = "file path in rex-tree test is not credential"},
     {signature = "b15a35dcd55872f78c12c504f0db47048d43e657dc574b8aca8beff1a0d4c9bc", reason = "script path in jarvis_dc.sh test is not credential"},
+    {signature = "f77f8aaf0a7f95f5684f39094746116317b1975f4115e119ee181920a75fbfc5", reason = "script path in jarvis_pf.sh test is not credential"},
 ]

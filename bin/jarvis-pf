@@ -4,6 +4,17 @@ set -eu -o pipefail
 
 source "$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/../lib/utils.sh"
 
+# "<pod> <local port> <remote port>"
+FORWARDS=(
+  "mongodb-0 27018 27017"
+  "redis-0 27019 6379"
+  "weaviate-0 27020 8080"
+  "weaviate-0 50051 50051"
+)
+
+# Seconds `up` waits for new forwards to start listening.
+START_TIMEOUT=10
+
 _auth() {
   if ! AWS_PROFILE=ascending-saas-admin aws sts get-caller-identity &>/dev/null; then
     if ! PATH="$HOME/.local/bin:/usr/local/bin:$PATH" aws sso login --sso-session sso-ascending; then
@@ -24,20 +35,70 @@ _get_namespace() {
   echo "$1"
 }
 
-_open_pf() {
+# Print the PIDs of the kubectl processes that forward $3:$4 to pod $2 in namespace $1.
+_find_pids() {
+  pgrep -f "^([^ ]*/)?kubectl port-forward -n $1 pod/$2 $3:$4\$" || true
+}
+
+# Whether process $1 itself listens on local port $2. The port alone is not enough: both namespaces use the same local
+# ports. The process alone is not enough either: kubectl opens the port only after it reaches the cluster.
+_is_listening() {
+  lsof -nP -a -p "$1" -iTCP:"$2" -sTCP:LISTEN &>/dev/null
+}
+
+# Print one line per forward for namespace $1. Fail unless all of them are listening.
+_print_status() {
+  local forward pod local_port remote_port pid state all_ok=1
+  local -a pids
+
+  for forward in "${FORWARDS[@]}"; do
+    read -r pod local_port remote_port <<<"$forward"
+    mapfile -t pids < <(_find_pids "$1" "$pod" "$local_port" "$remote_port")
+
+    if ((${#pids[@]} == 0)); then
+      state="NOT RUNNING"
+    else
+      state="STUCK (pid ${pids[*]}, not listening)"
+
+      for pid in "${pids[@]}"; do
+        if _is_listening "$pid" "$local_port"; then
+          state="LISTENING"
+          break
+        fi
+      done
+    fi
+
+    if [[ $state == "LISTENING" ]]; then
+      sei::log_info "$(printf '%-12s %-6s %s' "$pod" "$local_port" "$state")"
+    else
+      all_ok=0
+      # Keep the whole table on stdout.
+      sei::log_error "$(printf '%-12s %-6s %s' "$pod" "$local_port" "$state")" 2>&1
+    fi
+  done
+
+  ((all_ok))
+}
+
+_check_cluster() {
   local output
-
-  if output="$(pgrep -lf "kubectl port-forward -n $1 pod/$2 $3:$4")"; then
-    echo "Port-forwarding $3:$4 for $1/$2 already exists."
-
-    sei::log_info "${output:-missing pgrep output}"
-
+  if output="$(AWS_PROFILE=ascending-saas-admin kubectl get --raw /readyz --request-timeout=5s 2>&1)"; then
     return 0
   fi
 
-  AWS_PROFILE=ascending-saas-admin kubectl port-forward -n "$1" "pod/$2" "$3:$4" >/dev/null 2>>"$5" &
+  sei::log_error "Cannot reach the EKS cluster, so no port-forwarding was started:" "$output"
 
-  disown
+  local host ip
+  host="$(kubectl config view --minify -o 'jsonpath={.clusters[0].cluster.server}' 2>/dev/null)" || return 1
+  host="${host#*://}"
+  host="${host%%[:/]*}"
+  ip="$(dscacheutil -q host -a name "$host" | awk '$1 == "ip_address:" { print $2; exit }')" || return 1
+
+  if [[ $ip =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]]; then
+    sei::log_error "The cluster's API hostname resolves to a private IP ($ip). Its public endpoint access may be off."
+  fi
+
+  return 1
 }
 
 _close_pf() {
@@ -68,6 +129,20 @@ _close_pf() {
   done
 }
 
+# Stop the forwards that `_up` started and remove its logs. Uses the `started` and `log_dir` locals of `_up`.
+_stop_started() {
+  # Clear the traps first, so a second Ctrl-C cannot run this again.
+  trap - INT TERM
+
+  local pid
+  for pid in "${started[@]}"; do
+    kill "$pid" 2>/dev/null || true
+  done
+
+  rm -rf "$log_dir"
+  sei::log_error "Stopped the port-forwarding started by this command."
+}
+
 _up() {
   local namespace
   if ! namespace="$(_get_namespace "${1:-jarvis-demo}")"; then
@@ -76,44 +151,92 @@ _up() {
 
   _auth || return 1
 
-  local stderr_log
-  stderr_log="$(mktemp)"
+  _check_cluster || return 1
 
-  _open_pf "$namespace" mongodb-0 27018 27017 "$stderr_log"
-  _open_pf "$namespace" redis-0 27019 6379 "$stderr_log"
-  _open_pf "$namespace" weaviate-0 27020 8080 "$stderr_log"
-  _open_pf "$namespace" weaviate-0 50051 50051 "$stderr_log"
+  local forward pod local_port remote_port pid is_up
+  local -a pids
+  # Local port -> PID and pod of each forward started below.
+  local -A started=() started_pods=()
 
-  # Give the backgrounded kubectl processes time to start before pgrep counts them
-  # and before checking whether any of them wrote to stderr.
-  sleep 1
+  local log_dir
+  log_dir="$(mktemp -d)"
 
-  if [[ -s "$stderr_log" ]]; then
-    sei::log_error "Some port-forwarding commands reported errors; check $stderr_log"
-  fi
+  # Background processes of a script ignore Ctrl-C, so stop them explicitly.
+  trap '_stop_started; exit 130' INT
+  trap '_stop_started; exit 143' TERM
 
-  local -a kprocs
-  mapfile -t kprocs < <(pgrep -lf "kubectl port-forward -n $namespace pod/")
+  for forward in "${FORWARDS[@]}"; do
+    read -r pod local_port remote_port <<<"$forward"
+    mapfile -t pids < <(_find_pids "$namespace" "$pod" "$local_port" "$remote_port")
 
-  local line command
-
-  if ((${#kprocs[@]} == 4)); then
-    printf "\nSuccessfully started all four port-forwarding:\n"
-
-    for line in "${kprocs[@]}"; do
-      command="$(cut -d' ' -f2- <<<"$line")"
-
-      sei::log_info "$command"
+    is_up=0
+    for pid in "${pids[@]}"; do
+      if _is_listening "$pid" "$local_port"; then
+        is_up=1
+      fi
     done
-  else
-    printf "\nOnly started %s port-forwarding:\n" "${#kprocs[@]}"
 
-    for line in "${kprocs[@]}"; do
-      sei::log_error "$line"
+    if ((is_up)); then
+      echo "Port-forwarding $local_port:$remote_port for $namespace/$pod already exists."
+      continue
+    fi
+
+    for pid in "${pids[@]}"; do
+      echo "Replacing stuck port-forwarding $local_port:$remote_port for $namespace/$pod (pid $pid)."
+      kill "$pid" 2>/dev/null || true
     done
+
+    AWS_PROFILE=ascending-saas-admin kubectl port-forward -n "$namespace" "pod/$pod" "$local_port:$remote_port" \
+      >/dev/null 2>"$log_dir/$local_port" &
+    started[$local_port]=$!
+    started_pods[$local_port]=$pod
+    disown
+  done
+
+  # Wait until every new forward is listening, or has exited, or time runs out.
+  local deadline=$((SECONDS + START_TIMEOUT)) port
+  local -A pending=() failed=()
+  for port in "${!started[@]}"; do
+    pending[$port]=1
+  done
+
+  while ((${#pending[@]} > 0)); do
+    for port in "${!pending[@]}"; do
+      if _is_listening "${started[$port]}" "$port"; then
+        unset "pending[$port]"
+      elif ! kill -0 "${started[$port]}" 2>/dev/null; then
+        failed[$port]="kubectl exited"
+        unset "pending[$port]"
+      elif ((SECONDS >= deadline)); then
+        failed[$port]="not listening after ${START_TIMEOUT}s"
+        unset "pending[$port]"
+      fi
+    done
+
+    if ((${#pending[@]} > 0)); then
+      sleep 0.2
+    fi
+  done
+
+  if ((${#failed[@]} > 0)); then
+    for port in "${!failed[@]}"; do
+      sei::log_error "Port-forwarding $port for $namespace/${started_pods[$port]} failed: ${failed[$port]}"
+
+      if [[ -s "$log_dir/$port" ]]; then
+        sei::log_error "$(<"$log_dir/$port")"
+      fi
+    done
+
+    _stop_started
 
     return 1
   fi
+
+  trap - INT TERM
+  rm -rf "$log_dir"
+
+  printf "\nAll port-forwarding for %s is up:\n" "$namespace"
+  _print_status "$namespace"
 }
 
 _down() {
@@ -131,21 +254,8 @@ _ls() {
     return 1
   fi
 
-  local -a kprocs
-  mapfile -t kprocs < <(pgrep -lf "kubectl port-forward -n $namespace pod/")
-
-  if ((${#kprocs[@]} == 0)); then
-    sei::log_info "No existing port-forwarding for $namespace"
-
-    return 0
-  fi
-
-  printf "Port-forwardings for %s:\n" "$namespace"
-
-  local line
-  for line in "${kprocs[@]}"; do
-    sei::log_info "$line"
-  done
+  printf "Port-forwarding for %s:\n" "$namespace"
+  _print_status "$namespace"
 }
 
 main() {
@@ -156,7 +266,7 @@ USAGE: jarvis-pf [-h] [SUBCOMMAND]
 SUBCOMMANDS:
     up    [namespace]     Set up EKS port-forwarding for Jarvis Registry services
     down  [namespace]     Tear down EKS port-forwarding for Jarvis Registry services
-    ls    [namespace]     List existing EKS port-forwarding for Jarvis Registry services
+    ls    [namespace]     Show the state of EKS port-forwarding for Jarvis Registry services
 
 OPTIONS:
     -h                    Show this help message
@@ -173,7 +283,8 @@ EOF
       cat <<'EOF'
 Usage: jarvis-pf up [-h] [NAMESPACE]
 
-Set up EKS port-forwarding for the given NAMESPACE.
+Set up EKS port-forwarding for the given NAMESPACE, and wait until every local port is listening. Replaces stuck
+port-forwarding. If any port fails, stops everything this command started and exits non-zero.
 
 ARGUMENTS:
     NAMESPACE:    The namespace to start port-forwarding against. Default to jarvis-demo.
@@ -215,7 +326,12 @@ EOF
       cat <<'EOF'
 Usage: jarvis-pf ls [-h] [NAMESPACE]
 
-List existing EKS port-forwarding for the given NAMESPACE.
+Show the state of each EKS port-forwarding for the given NAMESPACE. Exits non-zero unless all are LISTENING.
+
+STATES:
+    LISTENING     The local port is open. This does not check that the service behind it is healthy.
+    STUCK         kubectl is running but has not opened the local port, e.g. because it cannot reach the cluster.
+    NOT RUNNING   There is no kubectl process.
 
 ARGUMENTS:
     NAMESPACE:    The namespace to start port-forwarding against. Default to jarvis-demo.
