@@ -40,3 +40,19 @@ sei::get_env_prefix() {
     ;;
   esac
 }
+
+# Export the credentials of AWS profile $1 as env vars in the current process, logging in to SSO if needed.
+sei::export_role_env() {
+  local profile=$1 creds
+
+  # Make sure system AWS CLI (guaranteed to be v2) is used. Sometimes a Python venv might have AWS CLI v1 installed.
+  if ! creds=$(PATH="$HOME/.local/bin:/usr/local/bin:$PATH" aws configure export-credentials --format env --profile "$profile" 2>/dev/null); then
+    # Most likely an expired SSO token; log in to the profile's own SSO session and retry.
+    PATH="$HOME/.local/bin:/usr/local/bin:$PATH" aws sso login --profile "$profile" || return 1
+    creds=$(PATH="$HOME/.local/bin:/usr/local/bin:$PATH" aws configure export-credentials --format env --profile "$profile") || return 1
+  fi
+
+  eval "$creds"
+
+  unset AWS_PROFILE
+}
